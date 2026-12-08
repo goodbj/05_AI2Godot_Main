@@ -24,7 +24,7 @@ zone: project
 | 直属主管 | `05_00`（本职即分发器，派活/收活/验收都找它） |
 | 本节点容器仓 | `goodbj/05_AI2Godot_Main` |
 | 本节点分支 | `05_01` |
-| 本部门协调信道（只读收信用） | `run_5005eb412086`（机读真源见 `dispatch_routing.yaml` 05 段；以 `orca orchestration run-list --json` 现役值为准） |
+| 本部门协调信道（只读收信用） | `run_c49d12d4df2c`（2026-12-09 认领时 `run-list` 现役值，objective「部门05协调信道-自动重建」；机读真源见 `dispatch_routing.yaml` 05 段。**该号是快照，开工必 `orca orchestration run-list --json` 翻页现查**，旧号 `run_5005eb412086` 为 00 首页信道，已作废） |
 | 上级统筹 | `00_01`（公共簇信箱 `run_385c4051d8ab`，仅求助/上报用） |
 | 本节点部门点位 | `知识库/05-AI2Godot-游戏开发/部门卡片.md` |
 
@@ -41,12 +41,12 @@ zone: project
 - **接活来源**：只从 `05_00`（本职即分发器）的 `dispatch` 接活；验收项 = 任务正文里的 ①②③
 - **只读收信（员工不认领信道）**：
   ```bash
-  orca orchestration check --run run_5005eb412086 --peek --json
+  orca orchestration check --run run_c49d12d4df2c --peek --json
   ```
   员工**绝不 `run-use` 部门信道**（认领权仅归主管；抢绑会把主管挤成 `consumer_fenced`）
 - **回报进度**：`worker_done` 到本部门信道，`--outcome succeeded|failed` 必填
   ```bash
-  orca orchestration send --run run_5005eb412086 \
+  orca orchestration send --run run_c49d12d4df2c \
     --subject "[05_01] 子任务完成：<简述>" \
     --body "<验收项逐条核对 + 路径 + commit SHA>" \
     --type worker_done --outcome succeeded
@@ -56,7 +56,7 @@ zone: project
 
 ## 开工动作（每次会话必做）
 
-1. `orca orchestration check --run run_5005eb412086 --peek --json`（只读收信，不 `run-use`）
+1. `orca orchestration run-list --json`（**有分页，翻全**）现查 05 部门现役 run_id → `orca orchestration check --run <现役号> --peek --json`（只读收信，不 `run-use`）；下表/本文写死的 run 号均为快照，run-list 现役值为准
 2. `git fetch origin main && git merge origin/main`（主线对齐，落后先合并再干活）
 3. 读本文件 + 灵魂指向四件套 + 部门卡片
 
