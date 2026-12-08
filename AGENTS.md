@@ -21,7 +21,7 @@ zone: project
 | 本节点编号 | `05_00`（部门主管，本职即分发器，不设 `_01` 分发岗） |
 | 本节点显示名 | 05-AI2Godot-游戏开发 部门协调员 |
 | 本节点绝对路径 | `E:\AI\orca_workspaces\05_AI2Godot\05_AI2Godot_Main\05_00` |
-| 本节点协调信道 ID | `run_5005eb412086`（机读真源见 `dispatch_routing.yaml` 05 段；开工必 `orca orchestration run-list --json` 现查后 `run-use` 认领） |
+| 本节点协调信道 ID | `run_c49d12d4df2c`（2026-12-09 Issue #404 认领时 run-list 现役值，objective「部门05协调信道-自动重建」；机读真源 `dispatch_routing.yaml` 05 段尚存旧号 `run_ec5782eec9dc`，已上报 00_01 待回填。**run 号是快照，开工必 `orca orchestration run-list --json` 翻页现查后 `run-use` 认领**） |
 | 直属上层节点 | `00_01`（公共簇信箱 `run_385c4051d8ab`） |
 | 本节点容器仓 | `E:/AI/orca_workspaces/05_AI2Godot/05_AI2Godot_Main`（从零 init 的部门薄壳容器仓） |
 | 直辖下层节点 | `05_02~05_04`（子项目主管 / 执行层，按需建；XX_00 本职即分发器，不设 `_01`） |
@@ -37,8 +37,8 @@ zone: project
 
 ## 派工/回报（XX_00 本职即分发器）
 
-- 走本节点专属 Run 邮箱 `run_5005eb412086`；开工第一件事 `orca orchestration run-use --id run_5005eb412086` 认领，治 `consumer_fenced`。（⚠️ 以 `run-list --json` 现役值为准，勿照抄历史文档字面 ID）
-- 收信 `orca orchestration check --run run_5005eb412086 --json`，处理完 `--ack <deliveryId>` 才能收下一批（FIFO 卡批）。
+- 走本节点专属 Run 邮箱 `run_c49d12d4df2c`；开工第一件事 `orca orchestration run-list --json` 翻页现查 05 现役号，再 `orca orchestration run-use --id <现役号>` 认领，治 `consumer_fenced`。（⚠️ 本行 run 号是快照，以 `run-list --json` 现役值为准，勿照抄历史文档字面 ID）
+- 收信 `orca orchestration check --run run_c49d12d4df2c --json`，处理完 `--ack <deliveryId>` 才能收下一批（FIFO 卡批）。
 - 找 00_01 公共簇投 `run_385c4051d8ab`。
 - **任务真源 = GitHub Issues（`goodbj/AI_Memory`，标签 `部门-05 游戏`）**：被问"任务列表里的活"时第一反应 `gh issue list --repo goodbj/AI_Memory --state open --label "部门-05 游戏"`，**不是翻编排信箱/worktree**。
 
