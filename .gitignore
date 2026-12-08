@@ -1,0 +1,4 @@
+node_modules/
+miniprogram/dist/
+*.log
+.DS_Store
