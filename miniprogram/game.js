@@ -5,37 +5,50 @@
  * 操作：单指点击/触摸，老少皆宜。
  */
 
-// ---- 引导相关常量 ----
-const GUIDE_SECONDS = 3;           // 首次自动演示时长
+// ---- 常量 ----
+const CX = W / 2;
+const CY = H * 0.40;
+const TRACK_R = Math.min(W, H) * 0.27;
+const SHOOTER_Y = H * 0.87;
+const BALL_R = Math.min(W, H) * 0.031;
+const GAP = 0.12;
+const SNAP_DIST = BALL_R * 2.4;
+const SHOT_SPEED = 1050;
+const COLORS = ['#FF5C7A', '#4FC3F7', '#FFD54F', '#81C784', '#B388FF'];
+
+// 每关：轨道上已有的球数 + 目标分数
+const LEVELS = [
+  { balls: 8, goal: 3 },
+  { balls: 12, goal: 4 },
+  { balls: 16, goal: 5 },
+  { balls: 20, goal: 6 },
+];
+
+// ---- 状态（一次性声明，避免重复 let）——
 let guideTimer = 0;
 let guideShowing = true;           // 是否正在显示引导
-
-// ---- 状态 ----
-let level = 0;
-let score = 0;
-let combo = 0;
-let best = 0;
-let balls = [];
-let shots = [];
-let particles = [];
-let rotating = 0;
-let angleOffset = 0;
-let nextColor = 0;
-let currentColor = 0;
-let aimAngle = -Math.PI / 2;
-let state = 'ready';
-let progress = 0;
-let flash = 0;
-let lastTime = 0;
+let level = 0;                     // 关卡编号
+let score = 0;                     // 当前分数
+let combo = 0;                     // 连击计数
+let best = 0;                      // 最高分
+let balls = [];                    // 轨道上的球 [{angle, color}]
+let shots = [];                    // 飞行中的球 [{x, y, vx, vy, color}]
+let particles = [];                // 粒子特效 [{x, y, vx, vy, life, color}]
+let rotating = 0;                  // 轨道角速度（弧度/秒）
+let angleOffset = 0;               // 当前轨道旋转量
+let nextColor = 0;                 // 下一个待发射球颜色索引
+let currentColor = 0;              // 发射器中球颜色索引
+let aimAngle = -Math.PI / 2;       // 当前瞄准角度
+let state = 'ready';               // ready | aiming | flying | clearing | levelup | guide | gameover
+let progress = 0;                  // 目标进度
+let flash = 0;                     // 闪光持续计时
+let lastTime = 0;                  // 上一帧时间戳（ms）
 let animTime = 0;
 
-try {
-  const saved = wx.getStorageSync('colorSnapBest');
-  if (saved) best = Number(saved) || 0;
-} catch (e) {}
+// ---- 引导相关常量 ----
+const GUIDE_SECONDS = 3;           // 首次自动演示时长
 
-function rand(n) { return Math.floor(Math.random() * n); }
-
+// ---- 初始化关卡 ----
 function initLevel() {
   const cfg = LEVELS[Math.min(level, LEVELS.length - 1)];
   balls = [];
@@ -91,48 +104,8 @@ function drawGuide() {
   ctx.fillText('点击继续 →', CX, CY + 70);
 }
 
-// ---- 常量 ----
-const CX = W / 2;
-const CY = H * 0.40;
-const TRACK_R = Math.min(W, H) * 0.27;
-const SHOOTER_Y = H * 0.87;
-const BALL_R = Math.min(W, H) * 0.031;
-const GAP = 0.12;
-const SNAP_DIST = BALL_R * 2.4;
-const SHOT_SPEED = 1050;
-const COLORS = ['#FF5C7A', '#4FC3F7', '#FFD54F', '#81C784', '#B388FF'];
-
-// 每关：轨道上已有的球数 + 目标分数
-const LEVELS = [
-  { balls: 8, goal: 3 },
-  { balls: 12, goal: 4 },
-  { balls: 16, goal: 5 },
-  { balls: 20, goal: 6 },
-];
-
-// ---- 状态 ----
-let level = 0;
-let score = 0;
-let combo = 0;
-let best = 0;
-let balls = [];
-let shots = [];
-let particles = [];
-let rotating = 0;
-let angleOffset = 0;
-let nextColor = 0;
-let currentColor = 0;
-let aimAngle = -Math.PI / 2;
-let state = 'ready';
-let progress = 0;
-let flash = 0;
-let lastTime = 0;
-let animTime = 0;
-
-try {
-  const saved = wx.getStorageSync('colorSnapBest');
-  if (saved) best = Number(saved) || 0;
-} catch (e) {}
+// ---- 常用工具函数 ----
+function rand(n) { return Math.floor(Math.random() * n); }
 
 function pos(angle) {
   return {
@@ -238,7 +211,7 @@ function shoot(x, y) {
 function update(dt) {
   animTime += dt;
 
-  // 引计时器
+  // 引导计时器
   if (state === 'guide') {
     guideTimer -= dt;
     if (guideTimer <= 0) {
