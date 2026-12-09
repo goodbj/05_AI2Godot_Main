@@ -10,6 +10,10 @@ const canvas = wx.createCanvas();
 const ctx = canvas.getContext('2d');
 const W = canvas.width;
 const H = canvas.height;
+// 触摸事件给的是 CSS 逻辑像素，canvas 用的是物理像素，需要换算
+const sysInfo = wx.getSystemInfoSync();
+const TOUCH_SCALE_X = W / sysInfo.windowWidth;
+const TOUCH_SCALE_Y = H / sysInfo.windowHeight;
 
 // ---- 常量 ----
 const CX = W / 2;
@@ -430,7 +434,7 @@ function handleTouch(x, y) {
 
 wx.onTouchStart(e => {
   const t = e.touches[0];
-  handleTouch(t.clientX, t.clientY);
+  handleTouch(t.clientX * TOUCH_SCALE_X, t.clientY * TOUCH_SCALE_Y);
 });
 
 if (wx.onMouseDown) {
