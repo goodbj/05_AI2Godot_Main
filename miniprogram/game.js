@@ -14,7 +14,7 @@ const BALL_R = Math.min(W, H) * 0.031;
 const GAP = 0.12;
 const SNAP_DIST = BALL_R * 2.4;
 const SHOT_SPEED = 1050;
-const COLORS = ['#FF5C7A', '#4FC3F7', '#FFD54F', '#81C784', '#B388FF'];
+const COLORS = ['#FF5C7A', '#4FC3F7', '#FFD54F'];
 
 // 每关：轨道上已有的球数 + 目标分数
 const LEVELS = [
@@ -194,13 +194,15 @@ function shoot(x, y) {
   }
   const dx = x - CX;
   const dy = y - SHOOTER_Y;
-  if (dy > -20) return;
-  const len = Math.hypot(dx, dy) || 1;
-  aimAngle = Math.atan2(dy, dx);
+  // 限制角度必须朝上（-175° ~ -5°），防止朝下飞
+  let angle = Math.atan2(dy, dx);
+  if (angle > -0.08) angle = -0.08;          // 右下角被点 → 朝右上
+  if (angle < -Math.PI + 0.08) angle = -Math.PI + 0.08; // 左下角被点 → 朝左上
+  aimAngle = angle;
   shots.push({
     x: CX, y: SHOOTER_Y,
-    vx: dx / len * SHOT_SPEED,
-    vy: dy / len * SHOT_SPEED,
+    vx: Math.cos(aimAngle) * SHOT_SPEED,
+    vy: Math.sin(aimAngle) * SHOT_SPEED,
     color: currentColor,
   });
   currentColor = nextColor;
@@ -244,7 +246,9 @@ function update(dt) {
         insertBall(a, s.color);
         shots.splice(i, 1);
         state = 'clearing';
-        if (!resolveMatches()) state = 'ready';
+        resolveMatches();
+        // 消除后不管成没成，只要没过关就恢复可发射状态（治 state 卡 clearing）
+        if (state !== 'levelup') state = 'ready';
       } else {
         shots.splice(i, 1);
         if (shots.length === 0) state = 'ready';
