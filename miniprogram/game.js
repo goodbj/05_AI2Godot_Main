@@ -5,6 +5,12 @@
  * 操作：单指点击/触摸，老少皆宜。
  */
 
+// ---- 画布初始化（小游戏入口）----
+const canvas = wx.createCanvas();
+const ctx = canvas.getContext('2d');
+const W = canvas.width;
+const H = canvas.height;
+
 // ---- 常量 ----
 const CX = W / 2;
 const CY = H * 0.40;
