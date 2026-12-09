@@ -16,6 +16,25 @@ const TOUCH_SCALE_X = W / sysInfo.windowWidth;
 const TOUCH_SCALE_Y = H / sysInfo.windowHeight;
 console.log('[init] canvas', W, H, 'window', sysInfo.windowWidth, sysInfo.windowHeight, 'scale', TOUCH_SCALE_X, TOUCH_SCALE_Y);
 
+// ---- 音效（InnerAudioContext，短促不闹腾）----
+function makeSound(src) {
+  try {
+    const a = wx.createInnerAudioContext();
+    a.src = src;
+    a.volume = 0.35;
+    return a;
+  } catch (e) {
+    return null;
+  }
+}
+const soundMatch = makeSound('assets/match.wav');
+const soundLevel = makeSound('assets/levelup.wav');
+function playSound(audio) {
+  if (audio) {
+    try { audio.stop(); audio.play(); } catch (e) {}
+  }
+}
+
 // ---- 常量 ----
 const CX = W / 2;
 const CY = H * 0.40;
@@ -204,12 +223,14 @@ function resolveMatches() {
   score += toRemove.length * 10 * Math.max(1, combo);
   progress += toRemove.length;
   flash = 0.18;
+  playSound(soundMatch);   // 消除"叮"
   if (score > best) {
     best = score;
     try { wx.setStorageSync('colorSnapBest', best); } catch (e) {}
   }
   if (progress >= LEVELS[Math.min(level, LEVELS.length - 1)].goal) {
     state = 'levelup';
+    playSound(soundLevel);   // 过关"小铃铛"
   }
   return true;
 }
