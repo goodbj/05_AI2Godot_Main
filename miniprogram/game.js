@@ -145,24 +145,13 @@ function pos(angle) {
   };
 }
 
-// 找轨道上距离飞行球最近的球（不限颜色），用于判定撞到了哪一颗
-function findSnapTarget(shot) {
-  let bestI = -1;
-  let bestD = SNAP_DIST;
-  for (let i = 0; i < balls.length; i++) {
-    const p = pos(balls[i].angle);
-    const d = Math.hypot(p.x - shot.x, p.y - shot.y);
-    if (d < bestD) { bestD = d; bestI = i; }
-  }
-  return bestI;
-}
-
-// 向 targetAngle 处插入一颗球；与已有球冲突则往两侧找空位，找不到返回 false
+// 向 targetAngle 处插入一颗球；与已有球冲突则往两侧逐级找空位，
+// 找不到（轨道太挤）返回 false
 function tryInsertBall(targetAngle, color) {
   let a = normAngle(targetAngle);
   const step = GAP / 2;
   let ok = false;
-  for (let k = 0; k < 8; k++) {
+  for (let k = 0; k < 16; k++) {
     ok = balls.every(b => Math.abs(normAngle(b.angle - a)) > GAP);
     if (ok) break;
     a = normAngle(targetAngle + (k % 2 ? -1 : 1) * step * Math.ceil(k / 2));
@@ -172,56 +161,61 @@ function tryInsertBall(targetAngle, color) {
   return true;
 }
 
-// 同色三连及以上消除（环形相邻，跨 ±π 接缝也能判）
+// 同色三连及以上消除（环形相邻，跨 ±π 接缝也能判）；带连锁，连锁全消完再判过关
 function resolveMatches() {
-  if (balls.length < 3) return false;
-  const sorted = balls.slice().sort((a, b) => normAngle(a.angle) - normAngle(b.angle));
-  const n = sorted.length;
-  const ring = sorted.concat(sorted.slice(0, 2));
-  let toRemove = null;
-  for (let i = 0; i < n; i++) {
-    if (ring[i].color === ring[i + 1].color && ring[i].color === ring[i + 2].color) {
-      toRemove = [ring[i], ring[i + 1], ring[i + 2]];
-      let k = i + 3;
-      while (k < i + n && ring[k].color === ring[i].color) {
-        toRemove.push(ring[k]);
-        k++;
+  let removedAny = false;
+  while (true) {
+    if (balls.length < 3) break;
+    const sorted = balls.slice().sort((a, b) => normAngle(a.angle) - normAngle(b.angle));
+    const n = sorted.length;
+    const ring = sorted.concat(sorted); // 长度 2n，环绕扫描不越界
+    let toRemove = null;
+    for (let i = 0; i < n; i++) {
+      if (ring[i].color === ring[i + 1].color && ring[i].color === ring[i + 2].color) {
+        toRemove = [ring[i], ring[i + 1], ring[i + 2]];
+        let k = i + 3;
+        while (k < i + n && ring[k].color === ring[i].color) {
+          toRemove.push(ring[k]);
+          k++;
+        }
+        break;
       }
-      break;
     }
-  }
-  if (!toRemove) return false;
+    if (!toRemove) break;
 
-  // 粒子爆开
-  toRemove.forEach(b => {
-    const p = pos(b.angle);
-    for (let k = 0; k < 8; k++) {
-      const ang = Math.random() * Math.PI * 2;
-      const sp = 60 + Math.random() * 120;
-      particles.push({
-        x: p.x, y: p.y,
-        vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
-        life: 0.6 + Math.random() * 0.4,
-        color: COLORS[b.color],
-      });
-    }
-  });
-  const ids = new Set(toRemove.map(b => b.id));
-  balls = balls.filter(b => !ids.has(b.id));
-  combo++;
-  score += toRemove.length * 10 * Math.max(1, combo);
-  progress += toRemove.length;
-  flash = 0.18;
-  playSound(soundMatch);
+    // 粒子爆开
+    toRemove.forEach(b => {
+      const p = pos(b.angle);
+      for (let k = 0; k < 8; k++) {
+        const ang = Math.random() * Math.PI * 2;
+        const sp = 60 + Math.random() * 120;
+        particles.push({
+          x: p.x, y: p.y,
+          vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+          life: 0.6 + Math.random() * 0.4,
+          color: COLORS[b.color],
+        });
+      }
+    });
+    const ids = new Set(toRemove.map(b => b.id));
+    balls = balls.filter(b => !ids.has(b.id));
+    combo++;
+    score += toRemove.length * 10 * Math.max(1, combo);
+    progress += toRemove.length;
+    flash = 0.18;
+    playSound(soundMatch);
+    removedAny = true;
+  }
   if (score > best) {
     best = score;
     try { wx.setStorageSync('colorSnapBest', best); } catch (e) {}
   }
+  // 连锁全消完再判过关，不是一消一组就过关
   if (progress >= LEVELS[Math.min(level, LEVELS.length - 1)].goal) {
     state = 'levelup';
     playSound(soundLevel);
   }
-  return true;
+  return removedAny;
 }
 
 // 点屏发射：同一时间只允许一颗飞行球；
@@ -233,8 +227,10 @@ function shoot(x, y) {
   const dy = y - SHOOTER_Y;
   let base = Math.atan2(dy, dx);
   const toCenter = -Math.PI / 2;
-  const d = Math.max(Math.hypot(dx, dy), 1);
-  const maxAngle = Math.asin(Math.min(1, TRACK_R / d));
+  // 发射点到轨道圆心的固定距离 D，角度窗口按真实几何算
+  //（不能拿点击点到发射点的距离 d 代替，d 太小时窗口虚宽，球照样飞出界）
+  const D = SHOOTER_Y - CY;
+  const maxAngle = Math.asin(Math.min(1, TRACK_R / D));
   let lo = toCenter - maxAngle;
   let hi = toCenter + maxAngle;
   // 发射点在圆心正下方，toCenter = -PI/2，lo/hi 都在 (-PI, PI) 内，无环绕问题
@@ -293,23 +289,13 @@ function update(dt) {
     s.prevDist = dist;
 
     if (hitTrack) {
-      const target = findSnapTarget(s);
-      if (target >= 0) {
-        const b = balls[target];
-        if (b.color === s.color) {
-          if (tryInsertBall(normAngle(b.angle), s.color)) {
-            shots.splice(i, 1);
-            resolveMatches();
-            continue;
-          }
-        } else {
-          // 撞到异色球：弹回去，不得分
-          s.vx = -s.vx * 0.5;
-          s.vy = -s.vy * 0.5;
-          s.prevDist = 1e9;
-          continue;
-        }
-      }
+      // 球碰到轨道环：插到碰撞点位置（祖玛机制，不管撞到什么色都插进去），
+      // 成为轨道新球，随后查消除；插不进去（太挤）球直接消失
+      const hitAngle = normAngle(Math.atan2(s.y - CY, s.x - CX) - angleOffset);
+      const inserted = tryInsertBall(hitAngle, s.color);
+      shots.splice(i, 1);
+      if (inserted) resolveMatches();
+      continue;
     }
   }
 
