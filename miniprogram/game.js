@@ -14,6 +14,7 @@ const H = canvas.height;
 const sysInfo = wx.getSystemInfoSync();
 const TOUCH_SCALE_X = W / sysInfo.windowWidth;
 const TOUCH_SCALE_Y = H / sysInfo.windowHeight;
+console.log('[init] canvas', W, H, 'window', sysInfo.windowWidth, sysInfo.windowHeight, 'scale', TOUCH_SCALE_X, TOUCH_SCALE_Y);
 
 // ---- 常量 ----
 const CX = W / 2;
@@ -423,6 +424,7 @@ function draw() {
 }
 
 function handleTouch(x, y) {
+  console.log('[touch]', x, y, 'state=', state, 'W,H=', W, H);
   if (state === 'levelup') {
     level++;
     if (level >= LEVELS.length) level = 0;
