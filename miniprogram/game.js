@@ -249,7 +249,9 @@ function update(dt) {
     }
 
     const dist = Math.hypot(s.x - CX, s.y - CY);
-    if (dist > TRACK_R - BALL_R * 1.5) {
+    // 只有球飞到轨道环附近（距圆心接近 TRACK_R）才判定吸附；
+    // 不能再写 dist > 阈值——球一出生就在外面，会当场被误判撞轨道而删除。
+    if (Math.abs(dist - TRACK_R) <= BALL_R * 2) {
       const target = findSnapTarget(s);
       if (target >= 0) {
         const b = balls[target];
@@ -260,10 +262,8 @@ function update(dt) {
         resolveMatches();
         // 消除后不管成没成，只要没过关就恢复可发射状态（治 state 卡 clearing）
         if (state !== 'levelup') state = 'ready';
-      } else {
-        shots.splice(i, 1);
-        if (shots.length === 0) state = 'ready';
       }
+      // 没撞到同色球：让球继续飞，不删除（出界后由上面的边界判断清掉）
     }
   }
 
