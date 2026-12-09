@@ -34,7 +34,7 @@
     "ignoreUploadUnusedFiles": false
   },
   "compileType": "game",
-  "libVersion": "3.53.2",
+  "libVersion": "3.5.0",
   "appid": "wx180412ccc1fa40e6",
   "projectname": "颜色吸附-ColorSnap-Demo",
   "condition": {},
