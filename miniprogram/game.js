@@ -72,14 +72,31 @@ function initLevel() {
   state = 'guide';          // 先进入引导态
   guideTimer = GUIDE_SECONDS;
 
-  // 在轨道上均匀撒球
+  // 在轨道上均匀撒球：每种颜色至少 2 个，保证一上来就有可凑的目标
   const count = cfg.balls;
+  const colorList = [];
+  for (let c = 0; c < COLORS.length; c++) {
+    colorList.push(c, c); // 每种颜色至少 2 个
+  }
+  while (colorList.length < count) colorList.push(rand(COLORS.length));
+  // 洗牌（Fisher-Yates）
+  for (let i = colorList.length - 1; i > 0; i--) {
+    const j = rand(i + 1);
+    const tmp = colorList[i]; colorList[i] = colorList[j]; colorList[j] = tmp;
+  }
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2 + rand(100) / 500;
-    balls.push({ angle: a, color: rand(COLORS.length) });
+    balls.push({ angle: a, color: colorList[i] });
   }
-  currentColor = rand(COLORS.length);
-  nextColor = rand(COLORS.length);
+  currentColor = pickShooterColor();
+  nextColor = pickShooterColor();
+}
+
+// 发射球只从轨道上已有的颜色里挑，绝不发"轨道上没有"的色
+function pickShooterColor() {
+  if (balls.length === 0) return rand(COLORS.length);
+  const available = [...new Set(balls.map(b => b.color))];
+  return available[rand(available.length)];
 }
 
 // ---- 引导绘制 ----
@@ -99,13 +116,13 @@ function drawGuide() {
   // 第 1 条
   ctx.fillStyle = '#ffd700';
   ctx.font = `16px sans-serif`;
-  ctx.fillText('1. 点一下屏幕任意位置', CX, CY - 10);
+  ctx.fillText('朝同色球点一下，球就贴上去', CX, CY - 10);
   // 第 2 条
   ctx.fillStyle = '#90ee90';
-  ctx.fillText('2. 彩球飞到轨道上，撞同色就吸附', CX, CY + 12);
+  ctx.fillText('发射球只会是轨道上有的颜色', CX, CY + 12);
   // 第 3 条
   ctx.fillStyle = '#90ee90';
-  ctx.fillText('3. 同色连 3 个以上整串消除', CX, CY + 24);
+  ctx.fillText('同色挨着连成 3 个才消除', CX, CY + 24);
   // 第 4 条
   ctx.fillStyle = '#90ee90';
   ctx.fillText('4. 能量条满就过关', CX, CY + 36);
@@ -217,7 +234,7 @@ function shoot(x, y) {
     color: currentColor,
   });
   currentColor = nextColor;
-  nextColor = rand(COLORS.length);
+  nextColor = pickShooterColor();
   state = 'flying';
 }
 
