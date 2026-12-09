@@ -1,8 +1,7 @@
 /**
- * 颜色吸附（Color Snap）— Demo 说明 + 操作引导
- * 玩法：点下方色块发射彩球，撞到同色轨道球就吸附并连成一串；
- *       同色连成 3 个及以上即整串消除，蓄满能量条过关。
- * 操作：单指点击/触摸，老少皆宜。
+ * 颜色吸附（Color Snap）— Demo
+ * 玩法：点屏幕发射彩球，撞到同色轨道球吸附；同色连成 3 个以上消除；
+ *       能量条满过关。单指点击，老少皆宜。
  */
 
 // ---- 画布初始化（小游戏入口）----
@@ -10,11 +9,21 @@ const canvas = wx.createCanvas();
 const ctx = canvas.getContext('2d');
 const W = canvas.width;
 const H = canvas.height;
-// 触摸事件给的是 CSS 逻辑像素，canvas 用的是物理像素，需要换算
-const sysInfo = wx.getSystemInfoSync();
-const TOUCH_SCALE_X = W / sysInfo.windowWidth;
-const TOUCH_SCALE_Y = H / sysInfo.windowHeight;
-console.log('[init] canvas', W, H, 'window', sysInfo.windowWidth, sysInfo.windowHeight, 'scale', TOUCH_SCALE_X, TOUCH_SCALE_Y);
+
+// 触摸/鼠标事件给的是 CSS 逻辑像素，canvas 用的是物理像素，需要换算
+let windowWidth, windowHeight;
+try {
+  const info = wx.getWindowInfo ? wx.getWindowInfo() : null;
+  if (info) { windowWidth = info.windowWidth; windowHeight = info.windowHeight; }
+} catch (e) {}
+if (!windowWidth) {
+  const sys = wx.getSystemInfoSync();
+  windowWidth = sys.windowWidth || sys.screenWidth;
+  windowHeight = sys.windowHeight || sys.screenHeight;
+}
+const TOUCH_SCALE_X = W / windowWidth;
+const TOUCH_SCALE_Y = H / windowHeight;
+console.log('[init] canvas', W, H, 'window', windowWidth, windowHeight, 'scale', TOUCH_SCALE_X, TOUCH_SCALE_Y);
 
 // ---- 音效（InnerAudioContext，短促不闹腾）----
 function makeSound(src) {
@@ -22,6 +31,7 @@ function makeSound(src) {
     const a = wx.createInnerAudioContext();
     a.src = src;
     a.volume = 0.35;
+    a.onError(e => console.warn('[audio] load failed', src, e));
     return a;
   } catch (e) {
     return null;
@@ -41,8 +51,9 @@ const CY = H * 0.40;
 const TRACK_R = Math.min(W, H) * 0.27;
 const SHOOTER_Y = H * 0.87;
 const BALL_R = Math.min(W, H) * 0.031;
-const GAP = 0.12;
-const SNAP_DIST = BALL_R * 2.4;
+// 两球之间最小弧距：略大于球直径，保证插入后不重叠
+const GAP = (2 * BALL_R + 2) / TRACK_R;
+const SNAP_DIST = BALL_R * 2.05;
 const SHOT_SPEED = 1050;
 const COLORS = ['#FF5C7A', '#4FC3F7', '#FFD54F'];
 
@@ -54,29 +65,33 @@ const LEVELS = [
   { balls: 20, goal: 6 },
 ];
 
-// ---- 状态（一次性声明，避免重复 let）——
+// ---- 状态（一次性声明，避免重复 let）----
 let guideTimer = 0;
-let guideShowing = true;           // 是否正在显示引导
-let level = 0;                     // 关卡编号
-let score = 0;                     // 当前分数
-let combo = 0;                     // 连击计数
-let best = 0;                      // 最高分
-let balls = [];                    // 轨道上的球 [{angle, color}]
-let shots = [];                    // 飞行中的球 [{x, y, vx, vy, color}]
-let particles = [];                // 粒子特效 [{x, y, vx, vy, life, color}]
-let rotating = 0;                  // 轨道角速度（弧度/秒）
-let angleOffset = 0;               // 当前轨道旋转量
-let nextColor = 0;                 // 下一个待发射球颜色索引
-let currentColor = 0;              // 发射器中球颜色索引
-let aimAngle = -Math.PI / 2;       // 当前瞄准角度
-let state = 'ready';               // ready | aiming | flying | clearing | levelup | guide | gameover
-let progress = 0;                  // 目标进度
-let flash = 0;                     // 闪光持续计时
-let lastTime = 0;                  // 上一帧时间戳（ms）
+let guideShowing = true;
+let level = 0;
+let score = 0;
+let combo = 0;
+let best = 0;
+let balls = [];
+let shots = [];
+let particles = [];
+let rotating = 0;
+let angleOffset = 0;
+let nextColor = 0;
+let currentColor = 0;
+let aimAngle = -Math.PI / 2;
+let state = 'ready';          // ready | flying | levelup | guide
+let progress = 0;
+let flash = 0;
+let lastTime = 0;
 let animTime = 0;
 
-// ---- 引导相关常量 ----
-const GUIDE_SECONDS = 3;           // 首次自动演示时长
+// 本地最高分（只写不读会丢，开头先读回来）
+try { best = wx.getStorageSync('colorSnapBest') || 0; } catch (e) {}
+
+const GUIDE_SECONDS = 3;
+let ballIdSeq = 0;
+function nextId() { return ++ballIdSeq; }
 
 // ---- 初始化关卡 ----
 function initLevel() {
@@ -86,26 +101,25 @@ function initLevel() {
   particles = [];
   combo = 0;
   progress = 0;
-  rotating = (rand(2) ? 1 : -1) * (0.20 + level * 0.04);
+  rotating = (Math.random() < 0.5 ? 1 : -1) * (0.20 + level * 0.04);
   angleOffset = 0;
-  state = 'guide';          // 先进入引导态
+  aimAngle = -Math.PI / 2;
+  flash = 0;
+  guideShowing = true;
+  state = 'guide';
   guideTimer = GUIDE_SECONDS;
 
-  // 在轨道上均匀撒球：每种颜色至少 2 个，保证一上来就有可凑的目标
   const count = cfg.balls;
-  const colorList = [];
-  for (let c = 0; c < COLORS.length; c++) {
-    colorList.push(c, c); // 每种颜色至少 2 个
-  }
-  while (colorList.length < count) colorList.push(rand(COLORS.length));
-  // 洗牌（Fisher-Yates）
-  for (let i = colorList.length - 1; i > 0; i--) {
-    const j = rand(i + 1);
-    const tmp = colorList[i]; colorList[i] = colorList[j]; colorList[j] = tmp;
-  }
   for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2 + rand(100) / 500;
-    balls.push({ angle: a, color: colorList[i] });
+    // 前 6 个球固定每色 2 个，保证一上来就有可凑的目标；
+    // 前两个同色时第三个强制换色，避免开局自带三连
+    let c = i < COLORS.length * 2 ? (i % COLORS.length) : Math.floor(Math.random() * COLORS.length);
+    if (i >= 2 && balls[i - 1].color === balls[i - 2].color && c === balls[i - 1].color) {
+      const others = [0, 1, 2].filter(x => x !== c);
+      c = others[Math.floor(Math.random() * others.length)];
+    }
+    const a = (i / count) * Math.PI * 2 + (Math.random() * 100) / 500;
+    balls.push({ id: nextId(), angle: a, color: c });
   }
   currentColor = pickShooterColor();
   nextColor = pickShooterColor();
@@ -113,76 +127,9 @@ function initLevel() {
 
 // 发射球只从轨道上已有的颜色里挑，绝不发"轨道上没有"的色
 function pickShooterColor() {
-  if (balls.length === 0) return rand(COLORS.length);
+  if (balls.length === 0) return Math.floor(Math.random() * COLORS.length);
   const available = [...new Set(balls.map(b => b.color))];
-  return available[rand(available.length)];
-}
-
-// ---- 引导绘制 ----
-function drawGuide() {
-  if (!guideShowing || state !== 'guide') return;
-
-  // 半透明遮罩
-  ctx.fillStyle = 'rgba(0,0,0,0.4)';
-  ctx.fillRect(0, 0, W, H);
-
-  // 标题
-  ctx.fillStyle = '#fff';
-  ctx.textAlign = 'center';
-  ctx.font = `bold 24px sans-serif`;
-  ctx.fillText('颜色吸附 — 如何玩', CX, CY - 40);
-
-  // 第 1 条
-  ctx.fillStyle = '#ffd700';
-  ctx.font = `16px sans-serif`;
-  ctx.fillText('朝同色球点一下，球就贴上去', CX, CY - 10);
-  // 第 2 条
-  ctx.fillStyle = '#90ee90';
-  ctx.fillText('发射球只会是轨道上有的颜色', CX, CY + 12);
-  // 第 3 条
-  ctx.fillStyle = '#90ee90';
-  ctx.fillText('同色挨着连成 3 个才消除', CX, CY + 24);
-  // 第 4 条
-  ctx.fillStyle = '#90ee90';
-  ctx.fillText('4. 能量条满就过关', CX, CY + 36);
-  // 继续提示
-  ctx.fillStyle = '#ffd700';
-  ctx.font = `bold 18px sans-serif`;
-  ctx.fillText('点击继续 →', CX, CY + 70);
-}
-
-// ---- 常用工具函数 ----
-function rand(n) { return Math.floor(Math.random() * n); }
-
-function pos(angle) {
-  return {
-    x: CX + Math.cos(angle + angleOffset) * TRACK_R,
-    y: CY + Math.sin(angle + angleOffset) * TRACK_R,
-  };
-}
-
-function findSnapTarget(shot) {
-  let bestI = -1;
-  let bestD = SNAP_DIST;
-  for (let i = 0; i < balls.length; i++) {
-    if (balls[i].color !== shot.color) continue;
-    const p = pos(balls[i].angle);
-    const d = Math.hypot(p.x - shot.x, p.y - shot.y);
-    if (d < bestD) { bestD = d; bestI = i; }
-  }
-  return bestI;
-}
-
-function insertBall(targetAngle, color) {
-  let a = targetAngle;
-  const step = 0.09;
-  for (let k = 0; k < 12; k++) {
-    const ok = balls.every(b => Math.abs(normAngle(b.angle - a)) > GAP);
-    if (ok) break;
-    a = targetAngle + (k % 2 ? -1 : 1) * step * Math.ceil(k / 2);
-    a = normAngle(a);
-  }
-  balls.push({ angle: a, color });
+  return available[Math.floor(Math.random() * available.length)];
 }
 
 function normAngle(a) {
@@ -191,16 +138,57 @@ function normAngle(a) {
   return a;
 }
 
+function pos(angle) {
+  return {
+    x: CX + Math.cos(angle + angleOffset) * TRACK_R,
+    y: CY + Math.sin(angle + angleOffset) * TRACK_R,
+  };
+}
+
+// 找轨道上距离飞行球最近的球（不限颜色），用于判定撞到了哪一颗
+function findSnapTarget(shot) {
+  let bestI = -1;
+  let bestD = SNAP_DIST;
+  for (let i = 0; i < balls.length; i++) {
+    const p = pos(balls[i].angle);
+    const d = Math.hypot(p.x - shot.x, p.y - shot.y);
+    if (d < bestD) { bestD = d; bestI = i; }
+  }
+  return bestI;
+}
+
+// 向 targetAngle 处插入一颗球；与已有球冲突则往两侧找空位，找不到返回 false
+function tryInsertBall(targetAngle, color) {
+  let a = normAngle(targetAngle);
+  const step = GAP / 2;
+  let ok = false;
+  for (let k = 0; k < 8; k++) {
+    ok = balls.every(b => Math.abs(normAngle(b.angle - a)) > GAP);
+    if (ok) break;
+    a = normAngle(targetAngle + (k % 2 ? -1 : 1) * step * Math.ceil(k / 2));
+  }
+  if (!ok) return false;
+  balls.push({ id: nextId(), angle: a, color });
+  return true;
+}
+
+// 同色三连及以上消除（环形相邻，跨 ±π 接缝也能判）
 function resolveMatches() {
   if (balls.length < 3) return false;
   const sorted = balls.slice().sort((a, b) => normAngle(a.angle) - normAngle(b.angle));
   const n = sorted.length;
+  const ring = sorted.concat(sorted.slice(0, 2));
   let toRemove = null;
   for (let i = 0; i < n; i++) {
-    const color = sorted[i].color;
-    let j = i;
-    while (j < n && sorted[j].color === color) j++;
-    if (j - i >= 3) { toRemove = sorted.slice(i, j); break; }
+    if (ring[i].color === ring[i + 1].color && ring[i].color === ring[i + 2].color) {
+      toRemove = [ring[i], ring[i + 1], ring[i + 2]];
+      let k = i + 3;
+      while (k < i + n && ring[k].color === ring[i].color) {
+        toRemove.push(ring[k]);
+        k++;
+      }
+      break;
+    }
   }
   if (!toRemove) return false;
 
@@ -208,51 +196,58 @@ function resolveMatches() {
   toRemove.forEach(b => {
     const p = pos(b.angle);
     for (let k = 0; k < 8; k++) {
-      const a = rand(360) * Math.PI / 180;
-      const sp = 60 + rand(120);
+      const ang = Math.random() * Math.PI * 2;
+      const sp = 60 + Math.random() * 120;
       particles.push({
         x: p.x, y: p.y,
-        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
         life: 0.6 + Math.random() * 0.4,
         color: COLORS[b.color],
       });
     }
   });
-  balls = balls.filter(b => !toRemove.includes(b));
+  const ids = new Set(toRemove.map(b => b.id));
+  balls = balls.filter(b => !ids.has(b.id));
   combo++;
   score += toRemove.length * 10 * Math.max(1, combo);
   progress += toRemove.length;
   flash = 0.18;
-  playSound(soundMatch);   // 消除"叮"
+  playSound(soundMatch);
   if (score > best) {
     best = score;
     try { wx.setStorageSync('colorSnapBest', best); } catch (e) {}
   }
   if (progress >= LEVELS[Math.min(level, LEVELS.length - 1)].goal) {
     state = 'levelup';
-    playSound(soundLevel);   // 过关"小铃铛"
+    playSound(soundLevel);
   }
   return true;
 }
 
+// 点屏发射：同一时间只允许一颗飞行球；
+// 点击方向映射到「必打得到轨道」的角度上，贴边点击也不会飞出界
 function shoot(x, y) {
-  if (state !== 'ready' && state !== 'aiming' && state !== 'guide') return;
-  // 在引导态，直接进入 ready 并发射
-  if (state === 'guide') {
-    state = 'ready';
-  }
+  if (state !== 'ready') return;
+  if (shots.length > 0) return;
   const dx = x - CX;
   const dy = y - SHOOTER_Y;
-  // 限制角度必须朝上（-175° ~ -5°），防止朝下飞
-  let angle = Math.atan2(dy, dx);
-  if (angle > -0.08) angle = -0.08;          // 右下角被点 → 朝右上
-  if (angle < -Math.PI + 0.08) angle = -Math.PI + 0.08; // 左下角被点 → 朝左上
+  let base = Math.atan2(dy, dx);
+  const toCenter = -Math.PI / 2;
+  const d = Math.max(Math.hypot(dx, dy), 1);
+  const maxAngle = Math.asin(Math.min(1, TRACK_R / d));
+  let lo = toCenter - maxAngle;
+  let hi = toCenter + maxAngle;
+  // 发射点在圆心正下方，toCenter = -PI/2，lo/hi 都在 (-PI, PI) 内，无环绕问题
+  let angle = base;
+  if (angle < lo) angle = lo;
+  if (angle > hi) angle = hi;
   aimAngle = angle;
   shots.push({
     x: CX, y: SHOOTER_Y,
-    vx: Math.cos(aimAngle) * SHOT_SPEED,
-    vy: Math.sin(aimAngle) * SHOT_SPEED,
+    vx: Math.cos(angle) * SHOT_SPEED,
+    vy: Math.sin(angle) * SHOT_SPEED,
     color: currentColor,
+    prevDist: Math.hypot(CX - CX, SHOOTER_Y - CY),
   });
   currentColor = nextColor;
   nextColor = pickShooterColor();
@@ -262,16 +257,23 @@ function shoot(x, y) {
 function update(dt) {
   animTime += dt;
 
+  // 过关画面冻结物理，只留闪光淡出
+  if (state === 'levelup') {
+    if (flash > 0) flash -= dt;
+    return;
+  }
+
   // 引导计时器
   if (state === 'guide') {
     guideTimer -= dt;
     if (guideTimer <= 0) {
-      guideShowing = false; // 隐藏引导
-      state = 'ready';      // 变为正常游戏状态
+      guideShowing = false;
+      state = 'ready';
     }
   }
 
   angleOffset += rotating * dt;
+  angleOffset = normAngle(angleOffset);
   if (flash > 0) flash -= dt;
 
   // 飞行球
@@ -282,28 +284,37 @@ function update(dt) {
 
     if (s.x < -30 || s.x > W + 30 || s.y < -30 || s.y > H + 30) {
       shots.splice(i, 1);
-      if (shots.length === 0) state = 'ready';
       continue;
     }
 
     const dist = Math.hypot(s.x - CX, s.y - CY);
-    // 只有球飞到轨道环附近（距圆心接近 TRACK_R）才判定吸附；
-    // 不能再写 dist > 阈值——球一出生就在外面，会当场被误判撞轨道而删除。
-    if (Math.abs(dist - TRACK_R) <= BALL_R * 2) {
+    // 只在球从轨道外侧碰到轨道环的那一帧判定吸附，不从背面粘
+    const hitTrack = s.prevDist > TRACK_R + BALL_R && dist <= TRACK_R + BALL_R;
+    s.prevDist = dist;
+
+    if (hitTrack) {
       const target = findSnapTarget(s);
       if (target >= 0) {
         const b = balls[target];
-        const a = normAngle(Math.atan2(s.y - CY, s.x - CX) - angleOffset);
-        insertBall(a, s.color);
-        shots.splice(i, 1);
-        state = 'clearing';
-        resolveMatches();
-        // 消除后不管成没成，只要没过关就恢复可发射状态（治 state 卡 clearing）
-        if (state !== 'levelup') state = 'ready';
+        if (b.color === s.color) {
+          if (tryInsertBall(normAngle(b.angle), s.color)) {
+            shots.splice(i, 1);
+            resolveMatches();
+            continue;
+          }
+        } else {
+          // 撞到异色球：弹回去，不得分
+          s.vx = -s.vx * 0.5;
+          s.vy = -s.vy * 0.5;
+          s.prevDist = 1e9;
+          continue;
+        }
       }
-      // 没撞到同色球：让球继续飞，不删除（出界后由上面的边界判断清掉）
     }
   }
+
+  // 飞行球全部飞完/消失 → 恢复可发射状态
+  if (shots.length === 0 && state === 'flying') state = 'ready';
 
   // 粒子
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -409,7 +420,7 @@ function draw() {
   ctx.fill();
 
   // 瞄准虚线
-  if (state === 'aiming' || state === 'ready') {
+  if (state === 'ready') {
     ctx.strokeStyle = 'rgba(255,255,255,0.20)';
     ctx.setLineDash([6, 8]);
     ctx.lineWidth = 2;
@@ -421,6 +432,7 @@ function draw() {
   }
 
   // 顶部状态栏
+  const cfg = LEVELS[Math.min(level, LEVELS.length - 1)];
   ctx.fillStyle = '#fff';
   ctx.font = 'bold 16px sans-serif';
   ctx.textAlign = 'left';
@@ -428,7 +440,7 @@ function draw() {
   ctx.fillText(`分数 ${score}`, 16, 50);
   ctx.textAlign = 'right';
   ctx.fillText(`最佳 ${best}`, W - 16, 28);
-  ctx.fillText(`目标 ${progress}/${LEVELS[Math.min(level, LEVELS.length - 1)].goal}`, W - 16, 50);
+  ctx.fillText(`目标 ${progress}/${cfg.goal}`, W - 16, 50);
 
   // 能量条
   const barW = W * 0.5;
@@ -437,14 +449,14 @@ function draw() {
   ctx.fillStyle = 'rgba(255,255,255,0.12)';
   roundedRect(barX, barY, barW, 10, 5);
   ctx.fill();
-  const ratio = Math.min(1, progress / LEVELS[Math.min(level, LEVELS.length - 1)].goal);
+  const ratio = Math.min(1, progress / cfg.goal);
   ctx.fillStyle = '#7C4DFF';
   roundedRect(barX, barY, barW * ratio, 10, 5);
   ctx.fill();
 
   // 过关提示
   if (state === 'levelup') {
-    ctx.fillStyle = flash > 0 ? 'rgba(124,77,255,0.35)' : 'rgba(0,0,0,0.55)';
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
@@ -461,12 +473,40 @@ function draw() {
   }
 }
 
+function drawGuide() {
+  if (!guideShowing || state !== 'guide') return;
+
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 24px sans-serif';
+  ctx.fillText('颜色吸附 — 如何玩', CX, CY - 40);
+
+  ctx.fillStyle = '#ffd700';
+  ctx.font = '16px sans-serif';
+  ctx.fillText('朝同色球点一下，球就贴上去', CX, CY - 10);
+  ctx.fillStyle = '#90ee90';
+  ctx.fillText('发射球只会是轨道上有的颜色', CX, CY + 12);
+  ctx.fillText('同色挨着连成 3 个才消除', CX, CY + 24);
+  ctx.fillText('能量条满就过关', CX, CY + 36);
+
+  ctx.fillStyle = '#ffd700';
+  ctx.font = 'bold 18px sans-serif';
+  ctx.fillText('点击跳过 →', CX, CY + 72);
+}
+
 function handleTouch(x, y) {
   console.log('[touch]', x, y, 'state=', state, 'W,H=', W, H);
   if (state === 'levelup') {
-    level++;
-    if (level >= LEVELS.length) level = 0;
+    level = Math.min(level + 1, LEVELS.length - 1);
     initLevel();
+    return;
+  }
+  if (state === 'guide') {
+    guideShowing = false;
+    state = 'ready';
     return;
   }
   shoot(x, y);
@@ -478,7 +518,15 @@ wx.onTouchStart(e => {
 });
 
 if (wx.onMouseDown) {
-  wx.onMouseDown(e => handleTouch(e.clientX, e.clientY));
+  wx.onMouseDown(e => handleTouch(e.clientX * TOUCH_SCALE_X, e.clientY * TOUCH_SCALE_Y));
+}
+
+// 切后台清空飞行球与粒子，避免残留
+if (wx.onHide) {
+  wx.onHide(() => {
+    shots = [];
+    particles = [];
+  });
 }
 
 function loop(t) {
