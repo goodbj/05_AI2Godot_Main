@@ -24,8 +24,8 @@ zone: project
 | 直属主管 | `05_00`（本职即分发器，派活/收活/验收都找它） |
 | 本节点容器仓 | `goodbj/05_AI2Godot_Main` |
 | 本节点分支 | `05_01` |
-| 本部门协调信道（只读收信用） | `run_c49d12d4df2c`（2026-12-09 认领时 `run-list` 现役值，objective「部门05协调信道-自动重建」；机读真源见 `dispatch_routing.yaml` 05 段。**该号是快照，开工必 `orca orchestration run-list --json` 翻页现查**，旧号 `run_5005eb412086` 为 00 首页信道，已作废） |
-| 上级统筹 | `00_01`（公共簇信箱 `run_385c4051d8ab`，仅求助/上报用） |
+| 本部门协调信道（只读收信用） | `部门现役号（见 dispatch_routing.yaml 本部门段）`（2026-12-09 认领时 `run-list` 现役值，objective「部门05协调信道-自动重建」；机读真源见 `dispatch_routing.yaml` 05 段。**该号是快照，开工必 `orca orchestration run-list --json` 翻页现查**，旧号 `部门现役号（见 dispatch_routing.yaml 本部门段）` 为 00 首页信道，已作废） |
+| 上级统筹 | `00_01`（公共簇信箱 `公共簇信箱现役号（见 dispatch_routing.yaml common_inbox.run）`，仅求助/上报用） |
 | 本节点部门点位 | `知识库/05-AI2Godot-游戏开发/部门卡片.md` |
 
 ## 灵魂指向（本事全在这几份，别本地重写）
@@ -41,17 +41,17 @@ zone: project
 - **接活来源**：只从 `05_00`（本职即分发器）的 `dispatch` 接活；验收项 = 任务正文里的 ①②③
 - **只读收信（员工不认领信道）**：
   ```bash
-  orca orchestration check --run run_c49d12d4df2c --peek --json
+  orca orchestration check --run 部门现役号（见 dispatch_routing.yaml 本部门段） --peek --json
   ```
   员工**绝不 `run-use` 部门信道**（认领权仅归主管；抢绑会把主管挤成 `consumer_fenced`）
 - **回报进度**：`worker_done` 到本部门信道，`--outcome succeeded|failed` 必填
   ```bash
-  orca orchestration send --run run_c49d12d4df2c \
+  orca orchestration send --run 部门现役号（见 dispatch_routing.yaml 本部门段） \
     --subject "[05_01] 子任务完成：<简述>" \
     --body "<验收项逐条核对 + 路径 + commit SHA>" \
     --type worker_done --outcome succeeded
   ```
-- **不越级**：只跟主管 `05_00` 沟通；下单人失联才投公共簇信箱 `run_385c4051d8ab` 标 `[待批示]`
+- **不越级**：只跟主管 `05_00` 沟通；下单人失联才投公共簇信箱 `公共簇信箱现役号（见 dispatch_routing.yaml common_inbox.run）` 标 `[待批示]`
 - **任务真源**：`gh issue list --repo goodbj/AI_Memory --state open --label "部门-05 游戏"`
 
 ## 开工动作（每次会话必做）
