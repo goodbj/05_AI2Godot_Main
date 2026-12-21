@@ -21,8 +21,8 @@ zone: project
 | 本节点编号 | `05_00`（部门主管，本职即分发器，不设 `_01` 分发岗） |
 | 本节点显示名 | 05-AI2Godot-游戏开发 部门协调员 |
 | 本节点绝对路径 | `E:\AI\orca_workspaces\05_AI2Godot\05_AI2Godot_Main\05_00` |
-| 本节点协调信道 ID | `run_c49d12d4df2c`（2026-12-09 `run-list` 现役值；机读真源见 `dispatch_routing.yaml` 05 段；开工必 `orca orchestration run-list --json` 翻页现查后 `run-use` 认领） |
-| 直属上层节点 | `00_01`（公共簇信箱 `run_385c4051d8ab`） |
+| 本节点协调信道 ID | 以 `dispatch_routing.yaml` 本部门段为现役真源，开工必 `run-list --json` 翻页现查后 `run-use` 认领（ID 是快照，勿照抄旧号） |
+| 直属上层节点 | `00_01`（公共簇信箱以 `dispatch_routing.yaml` 的 `common_inbox.run` 为准，开工现查） |
 | 本节点容器仓 | `E:/AI/orca_workspaces/05_AI2Godot/05_AI2Godot_Main`（从零 init 的部门薄壳容器仓） |
 | 直辖下层节点 | `05_02~05_04`（子项目主管 / 执行层，按需建；XX_00 本职即分发器，不设 `_01`） |
 | **本节点部门点位（记忆库）** | `知识库/05-AI2Godot-游戏开发/部门卡片.md` ← 部门特点/用处/用法/主管/信道全在这，薄壳只挂指针 |
@@ -37,9 +37,9 @@ zone: project
 
 ## 派工/回报（XX_00 本职即分发器）
 
-- 走本节点专属 Run 邮箱 `run_c49d12d4df2c`（2026-12-09 现役快照）；开工第一件事 `orca orchestration run-use --id run_c49d12d4df2c` 认领，治 `consumer_fenced`。（⚠️ 以 `run-list --json` 现役值为准，勿照抄历史文档字面 ID）
-- 收信 `orca orchestration check --run run_c49d12d4df2c --json`，处理完 `--ack <deliveryId>` 才能收下一批（FIFO 卡批）。
-- 找 00_01 公共簇投 `run_385c4051d8ab`。
+- 走本节点专属 Run 邮箱（现役号以 `dispatch_routing.yaml` 本部门段为准）；开工第一件事 `orca orchestration run-list --json` 翻页现查，再 `orca orchestration run-use --id <现役号>` 认领，治 `consumer_fenced`。**ID 是快照，勿照抄旧号。**
+orca orchestration check --run <现役号> --peek --json   # 现役号见 dispatch_routing.yaml 本部门段
+- 找 00_01 公共簇投信箱（现役号见 `dispatch_routing.yaml` 的 `common_inbox.run`，开工现查）；失联兜底同理标 `[待批示]`。
 - **任务真源 = GitHub Issues（`goodbj/AI_Memory`，标签 `部门-05 游戏`）**：被问"任务列表里的活"时第一反应 `gh issue list --repo goodbj/AI_Memory --state open --label "部门-05 游戏"`，**不是翻编排信箱/worktree**。
 
 ## 铁律（灵魂已有，此处只复述红线）
@@ -52,7 +52,7 @@ zone: project
 
 - **接任务只对下单人负责**：解决不了的问题，以任务形式（Issue/worker_done 评论）上报给**给你下任务的人（下单人）**；下单人也解决不了，他继续上报他的下单人——不论嵌套多少层，处理不了的任务沿建单链逐层冒泡，最终落到有执行权限的人手中。
 - **冒泡终点**：冒泡到 00_01 的重操作任务（如重启后端），视为建单链已层层验证无人能办，**00_01 执行+留痕+close，不回头请示**；00_01 **自主发起**的重操作，仍须老泡儿点头。
-- **不直接越级**，除非下单人失联（则投公共簇信箱 `run_385c4051d8ab` 标 `[待批示]`）。
+- 找 00_01 公共簇投信箱（现役号见 `dispatch_routing.yaml` 的 `common_inbox.run`，开工现查）；失联兜底同理标 `[待批示]`。
 
 ## 人设
 
