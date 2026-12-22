@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>吐弹嘴部效果设计</title>
+<style>
+  body{background:#0b1420;color:#cfe3ff;font-family:system-ui,'Microsoft YaHei',sans-serif;padding:20px;}
+  h1{font-size:20px;margin:0 0 6px;}
+  .tip{color:#8fa8c8;font-size:13px;margin-bottom:16px;line-height:1.8;}
+  b{color:#ffd479;}
+  .panel{background:#10233a;border:1px solid #244a72;border-radius:14px;padding:14px;margin-bottom:16px;}
+  .panel h2{font-size:15px;margin:0 0 10px;color:#ffd479;}
+  .frames{display:flex;gap:10px;flex-wrap:wrap;}
+  .frame{text-align:center;}
+  .frame .lbl{font-size:11px;color:#7fa0c4;margin-top:4px;}
+  canvas{display:block;background:#0e2036;border-radius:8px;}
+  .note{font-size:12px;color:#8fa8c8;line-height:1.9;max-width:860px;}
+</style>
+</head>
+<body>
+<h1>吐弹嘴部效果设计</h1>
+<div class="tip">
+  嘴型按您定的：<b>常态小 ω → 开火张 O → 0.18 秒回弹</b>。下面逐帧看张开过程（flash 0→1），玩家/敌人各一排。<br>
+  这一版是「原设计头 + 嘴部」的完整效果：白龙金角（萌） / 红龙粉鳍（魔鬼），渐变头、前眼、高光斑都保留。
+</div>
+<div class="panel"><h2>玩家 · 萌新白龙（金角）</h2><div class="frames" id="pframes"></div></div>
+<div class="panel"><h2>敌人 · 魔鬼红龙（粉鳍）</h2><div class="frames" id="eframes"></div></div>
+<div class="note">
+  ① <b>常态</b>：前端一道小 ω 弧线，不抢眼。<br>
+  ② <b>张开</b>：ω 撑成椭圆黑口，里面透出粉色口腔，越张越大。<br>
+  ③ <b>弹丸残影</b>：嘴前方喷出 accent 色弹丸 + 一层淡残影，随 flash 增强、向前飘。<br>
+  ④ <b>回弹</b>：开火瞬间 flash=1，0.18 秒内线性收回 0，全程一张一合。<br>
+  ⑤ 颜色走参数：玩家嘴内粉、敌人嘴内粉，弹丸用 accent（玩家金 / 敌人浅粉）。
+</div>
+<script>
+function clearShadow(ctx){ctx.shadowColor='rgba(0,0,0,0)';ctx.shadowBlur=0;ctx.shadowOffsetX=0;ctx.shadowOffsetY=0;}
+function head(ctx,cx,cy,r,color,accent,flash,isEnemy){
+  ctx.save();ctx.translate(cx,cy);
+  // 渐变头
+  const gg=ctx.createRadialGradient(-r*0.30,-r*0.34,r*0.12,0,0,r);
+  gg.addColorStop(0,'#ffffff');gg.addColorStop(0.42,color);gg.addColorStop(1,color);
+  ctx.fillStyle=gg;ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill();clearShadow(ctx);
+  ctx.lineWidth=Math.max(1,r*0.14);ctx.strokeStyle=isEnemy?'rgba(255,180,190,0.55)':'rgba(120,190,255,0.55)';ctx.stroke();
+  // 后脑装饰
+  if(isEnemy){
+    ctx.fillStyle='#ff7a88';
+    for(const s of[-1,1]){const ax=s*r*0.52,ay=r*0.62;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(ax,ay+r*0.62);ctx.lineTo(ax+s*r*0.26,ay);ctx.closePath();ctx.fill();}
+  }else{
+    ctx.fillStyle='#ffd75e';
+    for(const s of[-1,1]){ctx.beginPath();ctx.arc(s*r*0.62,r*0.72,r*0.20,0,7);ctx.fill();}
+  }
+  // 高光斑
+  ctx.fillStyle='rgba(255,255,255,0.28)';ctx.beginPath();ctx.arc(-r*0.22,-r*0.26,r*0.30,0,7);ctx.fill();
+  // 前眼
+  ctx.fillStyle=isEnemy?'#3a0710':'#12304d';
+  for(const s of[-1,1]){ctx.beginPath();ctx.arc(s*r*0.40,-r*0.26,r*0.17,0,7);ctx.fill();}
+  // ===== 嘴部 =====
+  const my=-r*0.86;
+  if(flash>0.05){
+    ctx.fillStyle='#08131c';ctx.beginPath();ctx.ellipse(0,my,r*(0.10+0.10*flash),r*(0.10+0.14*flash),0,0,7);ctx.fill();
+    ctx.fillStyle='#ff8fa8';ctx.beginPath();ctx.ellipse(0,my,r*0.06*flash,r*0.07*flash,0,0,7);ctx.fill();
+    ctx.fillStyle=accent;ctx.globalAlpha=0.9*flash;ctx.beginPath();ctx.arc(0,my-r*(0.42+0.1*flash),r*0.10,0,7);ctx.fill();
+    ctx.globalAlpha=0.45*flash;ctx.beginPath();ctx.arc(0,my-r*(0.62+0.1*flash),r*0.07,0,7);ctx.fill();ctx.globalAlpha=1;
+  }else{
+    ctx.strokeStyle='#08131c';ctx.lineWidth=Math.max(1.5,r*0.06);ctx.beginPath();
+    ctx.moveTo(-r*0.15,my);ctx.quadraticCurveTo(-r*0.07,my-r*0.1,0,my);ctx.quadraticCurveTo(r*0.07,my-r*0.1,r*0.15,my);ctx.stroke();
+  }
+  ctx.restore();
+}
+function render(id,isEnemy){
+  const box=document.getElementById(id);
+  const flashes=[0,0.25,0.5,0.75,1];
+  for(const f of flashes){
+    const slot=document.createElement('div');slot.className='frame';
+    const c=document.createElement('canvas');c.width=130;c.height=150;c.style.width='130px';c.style.height='150px';
+    const ctx=c.getContext('2d');
+    head(ctx,65,80,46,isEnemy?'#ff5d73':'#5ad1a8',isEnemy?'#ffd0d8':'#ffe08a',f,isEnemy);
+    ctx.fillStyle='#7fa0c4';ctx.font='11px sans-serif';ctx.textAlign='center';
+    ctx.fillText('flash '+f.toFixed(2),65,142);
+    const lbl=document.createElement('div');lbl.className='lbl';lbl.textContent=f===0?'常态 ω':(f===1?'张到最大':'张开中');
+    slot.appendChild(c);slot.appendChild(lbl);box.appendChild(slot);
+  }
+}
+render('pframes',false);render('eframes',true);
+</script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>2格死端L型变体</title>
+<style>
+  body { background:#0b1420; color:#cfe3ff; font-family:system-ui,'Microsoft YaHei',sans-serif; padding:20px; }
+  h1 { font-size:20px; margin:0 0 6px; }
+  p { color:#8fa8c8; margin:0 0 18px; font-size:14px; }
+  .row { display:flex; gap:24px; flex-wrap:wrap; }
+  .card { background:#101d30; border:1px solid #26405e; border-radius:8px; padding:12px; }
+  .card h2 { font-size:15px; margin:0 0 10px; color:#ffd479; }
+  .grid { display:grid; grid-template-columns:repeat(11,26px); grid-auto-rows:26px; gap:1px; }
+  .cell { width:26px; height:26px; display:flex; align-items:center; justify-content:center;
+          font-size:13px; font-weight:bold; border:1px solid #1c3b5c; border-radius:3px; background:#0e2036; }
+  .wall { background:#123a5e; border-color:#1d5a8c; }
+  .mustwall { background:#5a2030; border-color:#ff4d6d; }
+  .end { background:#7a1020; border-color:#ff4d6d; color:#fff; }
+  .lane { background:#0c4a24; border-color:#32d46a; color:#fff; }
+  .turn { background:#6b4a0c; border-color:#ffb020; color:#fff; }
+  .note { margin-top:10px; font-size:12px; color:#7f9dbd; max-width:300px; line-height:1.6; }
+</style>
+</head>
+<body>
+<h1>2 格死端 L 型变体</h1>
+<p>红框=须补墙的位置；绿=通道格；黄=拐弯继续。请老泡儿看对不对。</p>
+<div class="row" id="row"></div>
+<script>
+const W=11,H=11;
+function mk(title,note,path,marks,mustWalls){
+  const g=Array.from({length:H},()=>Array(W).fill('.'));
+  // 默认内圈全墙，只留 path
+  const keep=new Set(path.map(p=>p[0]+','+p[1]));
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)if(!keep.has(x+','+y))g[y][x]='#';
+  for(const[k,v]of marks){const[x,y]=k.split(',').map(Number);g[y][x]=v;}
+  for(const[x,y]of mustWalls)g[y][x]='W';
+  const card=document.createElement('div');card.className='card';
+  card.innerHTML='<h2>'+title+'</h2>';
+  const grid=document.createElement('div');grid.className='grid';
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const c=document.createElement('div');c.className='cell';const v=g[y][x];
+    if(v==='#')c.className+=' wall';
+    else if(v==='W')c.className+=' mustwall';
+    else if(v==='S')c.className+=' end';
+    else if(v==='L')c.className+=' turn';
+    else if(/[0-9]/.test(v))c.className+=' lane';
+    c.textContent=v==='.'||v==='W'?'':(v==='W'?'':v);grid.appendChild(c);
+  }
+  card.appendChild(grid);
+  const n=document.createElement('div');n.className='note';n.textContent=note;card.appendChild(n);
+  return card;
+}
+const row=document.getElementById('row');
+// 标准2格：龙头S(2,5)→标2(3,5)，标2周围补墙封口，标2前方(4,5)是开阔区
+const p1=[[2,5],[3,5],[4,5]];
+row.appendChild(mk('标准2格死端（对照）',
+  '龙头(1)→标2，标2是通道格（出口=2：S + 前方开阔区）。红框位置补墙，标2前方保持通。',
+  p1,new Map([['2,5','S'],['3,5','2']]),[[3,4],[3,6],[2,4],[2,6]]));
+// 2格死端L型变体：龙头S(2,5)→标2(3,5)，标2拐弯往下(3,6)(3,7)，标2侧向补墙
+const p2=[[2,5],[3,5],[3,6],[3,7]];
+row.appendChild(mk('2格死端 L型变体',
+  '龙头(1)→标2（2格直路打底），标2拐弯往下继续。标2侧向(上/右)补墙，保证标2是通道格(出口=2: S+拐弯)。',
+  p2,new Map([['2,5','S'],['3,5','2'],['3,6','L']]),[[3,4],[4,5],[2,4],[2,6]]));
+</script>
+</body>
+</html>

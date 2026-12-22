@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>猫耳圆脸·真俯视</title>
+<style>
+  body{background:#0b1420;color:#cfe3ff;font-family:system-ui,'Microsoft YaHei',sans-serif;padding:20px;}
+  h1{font-size:20px;margin:0 0 6px;}
+  .tip{color:#8fa8c8;font-size:13px;margin-bottom:18px;line-height:1.8;}
+  b{color:#ffd479;}
+  .stage{background:#0b1c2e;border:1px solid #244a72;border-radius:14px;padding:18px;display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap;}
+  .slot{text-align:center;}
+  .slot .lbl{font-size:12px;color:#7fa0c4;margin-top:6px;}
+  canvas{display:block;background:#0e2036;border-radius:8px;}
+  .note{margin-top:16px;font-size:12px;color:#8fa8c8;line-height:2;max-width:760px;}
+  .bad{color:#ff8fa8;}
+  .good{color:#7fe0a0;}
+</style>
+</head>
+<body>
+<h1>猫耳圆脸 · 真·俯视视角</h1>
+<div class="tip">
+  上一版毛病：眼睛画成<span class="bad">正对观众的大圆眼</span>，所以像"盯着屏幕"。<br>
+  这版改成<span class="good">从上往下看趴着的猫头</span>：看到的是头顶+后脑勺，眼睛只剩头顶前侧的<b>杏仁形眼缝</b>，瞳孔偏在<b>前端</b>（表示朝前看）；耳朵尖<b>朝前伸</b>，不是朝两边张。
+</div>
+<div class="stage" id="stage"></div>
+<div class="note">
+  <span class="good">① 耳朵</span>：尖朝前进方向（-Y），贴头顶前部两侧，内耳粉色。从上方看是两片朝前的小三角。<br>
+  <span class="good">② 眼睛</span>：杏仁形（长轴沿前后），瞳孔和高光都在<b>前端</b>，眼尾朝前中线收——视线明确朝前，不朝观众。<br>
+  <span class="good">③ 头顶</span>：前窄后宽的桃形，中线浅纹（俯视看得到的头顶花纹）。<br>
+  <span class="good">④ 嘴</span>：最前端，常态小 ω，吐弹张 O + 弹丸残影往前喷。<br>
+  <span class="good">⑤ 腮红</span>：眼后两侧淡粉。整体是"趴着往前看"的俯视萌猫，不是正面证件照。
+</div>
+<script>
+function draw(ctx,cx,cy,s,open,color,accent){
+  ctx.save();ctx.translate(cx,cy);
+  // 头：前窄后宽桃形（俯视头顶），前端 -Y
+  ctx.fillStyle=color;ctx.globalAlpha=1;
+  ctx.beginPath();
+  ctx.moveTo(0,-s*0.98);
+  ctx.quadraticCurveTo(s*0.6,-s*0.8, s*0.8,-s*0.2);
+  ctx.quadraticCurveTo(s*0.95,s*0.5, s*0.55,s*0.9);
+  ctx.quadraticCurveTo(0,s*1.1, -s*0.55,s*0.9);
+  ctx.quadraticCurveTo(-s*0.95,s*0.5, -s*0.8,-s*0.2);
+  ctx.quadraticCurveTo(-s*0.6,-s*0.8, 0,-s*0.98);
+  ctx.closePath();ctx.fill();
+  // 头顶中线浅纹
+  ctx.fillStyle=accent;ctx.globalAlpha=0.5;
+  ctx.beginPath();ctx.ellipse(0,s*0.25,s*0.11,s*0.5,0,0,7);ctx.fill();ctx.globalAlpha=1;
+  // 耳朵：尖朝前(-Y)，贴头顶前部两侧
+  for(const sg of [-1,1]){
+    ctx.fillStyle=color;
+    ctx.beginPath();
+    ctx.moveTo(sg*s*0.26,-s*0.5);
+    ctx.lineTo(sg*s*0.5,-s*1.18);
+    ctx.lineTo(sg*s*0.8,-s*0.46);
+    ctx.closePath();ctx.fill();
+    ctx.fillStyle='rgba(255,140,170,0.85)';
+    ctx.beginPath();
+    ctx.moveTo(sg*s*0.4,-s*0.58);
+    ctx.lineTo(sg*s*0.52,-s*1.0);
+    ctx.lineTo(sg*s*0.68,-s*0.54);
+    ctx.closePath();ctx.fill();
+  }
+  // 眼睛：杏仁形，长轴前后(Y)，瞳孔/高光偏前端 → 朝前看
+  for(const sg of [-1,1]){
+    ctx.fillStyle='#fff';
+    ctx.beginPath();ctx.ellipse(sg*s*0.36,-s*0.2,s*0.13,s*0.23,sg*0.18,0,7);ctx.fill();
+    ctx.fillStyle='#08131c';
+    ctx.beginPath();ctx.ellipse(sg*s*0.36,-s*0.3,s*0.085,s*0.12,sg*0.18,0,7);ctx.fill();
+    ctx.fillStyle='#fff';
+    ctx.beginPath();ctx.arc(sg*s*0.36-s*0.02,-s*0.36,s*0.035,0,7);ctx.fill();
+    // 上眼皮（头顶色盖住眼后半，只露前部）
+    ctx.fillStyle=color;ctx.globalAlpha=0.95;
+    ctx.beginPath();ctx.ellipse(sg*s*0.36,-s*0.02,s*0.14,s*0.12,sg*0.18,0,7);ctx.fill();ctx.globalAlpha=1;
+    // 腮红
+    ctx.fillStyle='rgba(255,120,150,0.5)';
+    ctx.beginPath();ctx.ellipse(sg*s*0.64,s*0.22,s*0.11,s*0.08,0,0,7);ctx.fill();
+  }
+  // 嘴：最前端
+  if(open){
+    ctx.fillStyle='#08131c';ctx.beginPath();ctx.ellipse(0,-s*0.86,s*0.19,s*0.22,0,0,7);ctx.fill();
+    ctx.fillStyle='#ff8fa8';ctx.beginPath();ctx.ellipse(0,-s*0.9,s*0.1,s*0.11,0,0,7);ctx.fill();
+    ctx.fillStyle=accent;ctx.globalAlpha=0.95;ctx.beginPath();ctx.arc(0,-s*1.36,s*0.11,0,7);ctx.fill();
+    ctx.globalAlpha=0.5;ctx.beginPath();ctx.arc(0,-s*1.62,s*0.08,0,7);ctx.fill();ctx.globalAlpha=1;
+  }else{
+    ctx.strokeStyle='#08131c';ctx.lineWidth=Math.max(2,s*0.075);
+    ctx.beginPath();ctx.moveTo(-s*0.16,-s*0.84);ctx.quadraticCurveTo(-s*0.07,-s*0.74,0,-s*0.84);ctx.quadraticCurveTo(s*0.07,-s*0.74,s*0.16,-s*0.84);ctx.stroke();
+  }
+  ctx.restore();
+}
+const stage=document.getElementById('stage');
+for(const [label,open] of [['常态·朝前看',false],['吐弹瞬间',true]]){
+  const slot=document.createElement('div');slot.className='slot';
+  const c=document.createElement('canvas');c.width=220;c.height=220;c.style.width='220px';c.style.height='220px';
+  const ctx=c.getContext('2d');
+  ctx.strokeStyle='rgba(120,180,230,0.25)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(110,8);ctx.lineTo(110,212);ctx.stroke();
+  ctx.fillStyle='rgba(120,180,230,0.65)';ctx.font='12px sans-serif';ctx.textAlign='center';ctx.fillText('前进/视线方向 ↑',110,22);
+  draw(ctx,110,118,50,open,'#5ad1a8','#ffe08a');
+  const lbl=document.createElement('div');lbl.className='lbl';lbl.textContent=label;
+  slot.appendChild(c);slot.appendChild(lbl);stage.appendChild(slot);
+}
+</script>
+</body>
+</html>

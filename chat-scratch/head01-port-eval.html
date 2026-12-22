@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>头部设计01移植评估</title>
+<style>
+  body{background:#0b1420;color:#cfe3ff;font-family:system-ui,'Microsoft YaHei',sans-serif;padding:20px;}
+  h1{font-size:20px;margin:0 0 6px;}
+  .tip{color:#8fa8c8;font-size:13px;margin-bottom:16px;line-height:1.7;}
+  .grid{display:flex;gap:18px;flex-wrap:wrap;}
+  .panel{background:#10233a;border:1px solid #244a72;border-radius:14px;padding:14px;}
+  .panel h2{font-size:15px;margin:0 0 10px;color:#ffd479;}
+  .panel p{font-size:12px;color:#9fb8d6;margin:0 0 10px;line-height:1.6;}
+  canvas{display:block;background:#0e2036;border-radius:8px;}
+</style>
+</head>
+<body>
+<h1>头部设计01 → 移植评估</h1>
+<div class="tip">左：<b>原设计原样渲染</b>（玩家白龙+金角 / 敌人红龙+鳍，四个朝向）。右：<b>拟移植改造版</b>（保留犄角+前眼布局，换萌眼+加吐弹嘴+颜色参数化）。</div>
+<div class="grid">
+  <div class="panel"><h2>原设计（忠实还原）</h2><p>drawEyes/drawHorns/drawFins 原代码。眼睛在前方两侧、犄角在后方——真俯视布局。</p><canvas id="orig" width="440" height="230"></canvas></div>
+  <div class="panel"><h2>拟移植改造版</h2><p>保留布局，萌眼（眼白+瞳+高光）+ 嘴（常态ω / 吐弹O）+ 颜色走参数。</p><canvas id="port" width="440" height="230"></canvas></div>
+</div>
+<script>
+// ===== 原设计核心代码（忠实照抄 头部设计01.html:610-673）=====
+function drawEyes(ctx,cx,cy,r,dir,color){
+  var px=-dir.y, py=dir.x, eo=r*0.40, fw=r*0.26;
+  var fx=cx+dir.x*fw, fy=cy+dir.y*fw;
+  ctx.fillStyle=color;
+  ctx.beginPath();ctx.arc(fx+px*eo,fy+py*eo,r*0.17,0,7);ctx.fill();
+  ctx.beginPath();ctx.arc(fx-px*eo,fy-py*eo,r*0.17,0,7);ctx.fill();
+}
+function drawHorns(ctx,cx,cy,r,dir){
+  var px=-dir.y, py=dir.x, bx=cx-dir.x*r*0.72, by=cy-dir.y*r*0.72;
+  ctx.fillStyle='#ffd75e';
+  ctx.beginPath();ctx.arc(bx+px*r*0.62,by+py*r*0.62,r*0.20,0,7);ctx.fill();
+  ctx.beginPath();ctx.arc(bx-px*r*0.62,by-py*r*0.62,r*0.20,0,7);ctx.fill();
+}
+function drawFins(ctx,cx,cy,r,dir){
+  var px=-dir.y, py=dir.x;ctx.fillStyle='#ff7a88';
+  for(var s=-1;s<=1;s+=2){
+    var ax=cx-dir.x*r*0.62+px*r*0.52*s, ay=cy-dir.y*r*0.62+py*r*0.52*s;
+    var bx=ax-dir.x*r*0.62, by=ay-dir.y*r*0.62;
+    var dx2=ax+px*r*0.26*s, dy2=ay+py*r*0.26*s;
+    ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.lineTo(dx2,dy2);ctx.closePath();ctx.fill();
+  }
+}
+function origHead(ctx,cx,cy,r,dir,type){
+  if(type==='player'){
+    var gg=ctx.createRadialGradient(cx-r*0.30,cy-r*0.34,r*0.12,cx,cy,r);
+    gg.addColorStop(0,'#ffffff');gg.addColorStop(1,'#cfe9ff');
+    ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fillStyle=gg;ctx.fill();
+    ctx.lineWidth=2;ctx.strokeStyle='rgba(120,190,255,0.55)';ctx.stroke();
+    drawHorns(ctx,cx,cy,r,dir);drawEyes(ctx,cx,cy,r,dir,'#12304d');
+  }else{
+    ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fillStyle='#ff4d5e';ctx.fill();
+    ctx.lineWidth=2;ctx.strokeStyle='rgba(255,180,190,0.55)';ctx.stroke();
+    ctx.beginPath();ctx.arc(cx-r*0.22,cy-r*0.26,r*0.30,0,7);ctx.fillStyle='rgba(255,255,255,0.42)';ctx.fill();
+    drawFins(ctx,cx,cy,r,dir);drawEyes(ctx,cx,cy,r,dir,'#3a0710');
+  }
+}
+// ===== 拟移植改造版：保留布局，萌眼 + 嘴 + 参数化颜色 =====
+function portHead(ctx,cx,cy,r,dir,color,accent,open){
+  var px=-dir.y, py=dir.x;
+  // 犄角（后方，两颗小圆）——保留原设计的定位思路
+  var bx=cx-dir.x*r*0.72, by=cy-dir.y*r*0.72;
+  ctx.fillStyle=accent;
+  ctx.beginPath();ctx.arc(bx+px*r*0.62,by+py*r*0.62,r*0.20,0,7);ctx.fill();
+  ctx.beginPath();ctx.arc(bx-px*r*0.62,by-py*r*0.62,r*0.20,0,7);ctx.fill();
+  // 头（参数化主色）
+  ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fillStyle=color;ctx.fill();
+  // 萌眼：前方两侧，眼白+瞳+高光（视线朝前）
+  var eo=r*0.40, fw=r*0.26, fx=cx+dir.x*fw, fy=cy+dir.y*fw;
+  for(var s=-1;s<=1;s+=2){
+    var ex=fx+px*eo*s, ey=fy+py*eo*s;
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(ex,ey,r*0.20,0,7);ctx.fill();
+    ctx.fillStyle='#08131c';ctx.beginPath();ctx.arc(ex+dir.x*r*0.04,ey+dir.y*r*0.04,r*0.12,0,7);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(ex-dir.x*r*0.05+px*r*0.04,ey-dir.y*r*0.05+py*r*0.04,r*0.045,0,7);ctx.fill();
+  }
+  // 嘴：最前端，常态ω / 吐弹张O
+  var mx=cx+dir.x*r*0.86, my=cy+dir.y*r*0.86;
+  if(open){
+    ctx.fillStyle='#08131c';ctx.beginPath();ctx.ellipse(mx,my,r*0.18,r*0.22,Math.atan2(dir.y,dir.x),0,7);ctx.fill();
+    ctx.fillStyle='#ff8fa8';ctx.beginPath();ctx.arc(mx+dir.x*r*0.06,my+dir.y*r*0.06,r*0.09,0,7);ctx.fill();
+    ctx.fillStyle=accent;ctx.globalAlpha=0.9;ctx.beginPath();ctx.arc(mx+dir.x*r*0.5,my+dir.y*r*0.5,r*0.1,0,7);ctx.fill();ctx.globalAlpha=1;
+  }else{
+    var ang=Math.atan2(dir.y,dir.x);
+    ctx.strokeStyle='#08131c';ctx.lineWidth=Math.max(2,r*0.07);
+    ctx.beginPath();
+    var m1x=mx-px*r*0.15,m1y=my-py*r*0.15,m2x=mx+px*r*0.15,m2y=my+py*r*0.15;
+    var cmx=mx+dir.x*r*0.1,cmy=my+dir.y*r*0.1;
+    ctx.moveTo(m1x,m1y);ctx.quadraticCurveTo(cmx,cmy,mx,my);ctx.quadraticCurveTo(cmx,cmy,m2x,m2y);ctx.stroke();
+  }
+}
+var dirs=[{x:0,y:-1},{x:1,y:0},{x:0,y:1},{x:-1,y:0}];
+var o=document.getElementById('orig').getContext('2d'), p=document.getElementById('port').getContext('2d');
+for(var i=0;i<4;i++){
+  var ox=55+i*100, oy=60, d=dirs[i];
+  o.fillStyle='#7fa0c4';o.font='11px sans-serif';o.textAlign='center';o.fillText(['上','右','下','左'][i],ox,18);
+  origHead(o,ox,oy,30,d,'player');
+  origHead(o,ox,oy+110,30,d,'enemy');
+  var px2=55+i*100, py2=60;
+  p.fillStyle='#7fa0c4';p.font='11px sans-serif';p.textAlign='center';p.fillText(['上','右','下','左'][i],px2,18);
+  portHead(p,px2,py2,30,d,'#5ad1a8','#ffe08a',false);
+  portHead(p,px2,py2+110,30,d,'#ff5d73','#ffd0d8',true);
+}
+</script>
+</body>
+</html>

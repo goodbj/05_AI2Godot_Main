@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>混合刷图-死端形态</title>
+<style>
+  body { background:#0b1420; color:#cfe3ff; font-family:system-ui,'Microsoft YaHei',sans-serif; padding:16px; }
+  h1 { font-size:18px; margin:0 0 8px; }
+  .bar { display:flex; gap:10px; align-items:center; margin-bottom:12px; }
+  button { background:#1b3a5c; color:#cfe3ff; border:1px solid #2f5c8a; border-radius:6px; padding:6px 14px; cursor:pointer; font-size:14px; }
+  button:hover { background:#2a5280; }
+  #seed { font-size:14px; color:#ffd479; }
+  .grid { display:grid; grid-template-columns:repeat(13,24px); grid-auto-rows:24px; gap:1px; width:max-content; }
+  .cell { width:24px; height:24px; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:bold;
+          border:1px solid #1c3b5c; border-radius:3px; background:#0e2036; }
+  .wall { background:#123a5e; border-color:#1d5a8c; }
+  .end { background:#7a1020; border-color:#ff4d6d; color:#fff; }
+  .lane { background:#0c4a24; border-color:#32d46a; color:#fff; }
+  .turn { background:#6b4a0c; border-color:#ffb020; color:#fff; }
+  .legend { margin-top:12px; font-size:12px; color:#8fa8c8; }
+</style>
+</head>
+<body>
+<h1>混合刷图 · 死端形态（红圈=龙头尽头，绿=标2/3/4，黄=拐弯）</h1>
+<div class="bar">
+  <button onclick="prev()">← 上一张</button>
+  <button onclick="next()">下一张 →</button>
+  <span id="seed"></span>
+  <button onclick="shuffle()">换一批</button>
+</div>
+<div class="grid" id="grid"></div>
+<div class="legend" id="legend"></div>
+<script>
+const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+const SEEDS=[104729,193707721,2147483647,99991,1299709,15485863,32452843,49979687,67867967,86028121,982451653,1548586];
+let idx=0;
+function classify(rows){
+  const H=rows.length,W=rows[0].length,at=(x,y)=>(x<0||y<0||x>=W||y>=H)?'#':rows[y][x];
+  const marks={},shapes=[];
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+    if(at(x,y)!=='.')continue;
+    const e0=DIRS.filter(d=>at(x+d[0],y+d[1])==='.');if(e0.length!==1)continue;
+    // 龙头尽头 S
+    marks[x+','+y]='S';
+    let cx=x,cy=y,prevDir=null,steps=[];
+    for(let k=0;k<5;k++){
+      const e=DIRS.filter(d=>at(cx+d[0],cy+d[1])==='.'&&!(prevDir&&cx+d[0]===cx-prevDir[0]&&cy+d[1]===cy-prevDir[1]));
+      if(e.length!==1)break;const[dx,dy]=e[0];
+      let td='直';
+      if(prevDir){td=(prevDir[0]===dx&&prevDir[1]===dy)?'直':(prevDir[0]*dy-prevDir[1]*dx>0?'右':'左');}
+      steps.push(td);prevDir=[dx,dy];cx+=dx;cy+=dy;
+      const num=steps.length+1;
+      if(td==='直'||steps.length<=2)marks[cx+','+cy]=String(num);
+      else marks[cx+','+cy]=String(num);
+      const en=DIRS.filter(d=>at(cx+d[0],cy+d[1])==='.');
+      if(en.length>=3){shapes.push('岔口');break;}
+    }
+    const turns=steps.filter(s=>s!=='直').length;
+    const depth=steps.length;
+    let kind='?';
+    if(depth<=1&&turns===0)kind='标准2格';
+    else if(turns>0)kind='L型'+(depth+1)+'格';
+    else kind='T型'+(depth+1)+'格';
+    shapes.push(kind);
+  }
+  return {marks,shapes};
+}
+function render(){
+  const seed=SEEDS[idx];
+  // 用已生成好的静态数据（由构建脚本注入）
+  const data=MAPS[seed];
+  document.getElementById('seed').textContent='第 '+(idx+1)+'/'+SEEDS.length+' 张 · seed '+seed;
+  const grid=document.getElementById('grid');grid.innerHTML='';
+  const {rows}=data;
+  const {marks,shapes}=classify(rows);
+  for(let y=0;y<rows.length;y++)for(let x=0;x<rows[0].length;x++){
+    const c=document.createElement('div');c.className='cell';const v=rows[y][x];
+    const m=marks[x+','+y];
+    if(v==='#')c.className+=' wall';
+    else if(m==='S'){c.className+=' end';c.textContent='龙头';c.style.fontSize='9px';}
+    else if(m){c.className+=(/^[0-9]+$/.test(m)?' lane':' turn');c.textContent=m;}
+    grid.appendChild(c);
+  }
+  document.getElementById('legend').textContent='本图形态: '+shapes.join(' / ');
+}
+function next(){idx=(idx+1)%SEEDS.length;render();}
+function prev(){idx=(idx-1+SEEDS.length)%SEEDS.length;render();}
+function shuffle(){SEEDS.sort(()=>Math.random()-0.5);idx=0;render();}
+const MAPS={"99991":{"rows":[".............",".###.##.#.#..","...#......##.",".#.#..###.##.",".....#....##.",".#.#..###....",".#.......##..","...#.###...#.",".#.#.#..###..",".#.#.#.......",".#.#...#.#.#.",".....#.#.#.#.",".###...#.#...",".#...###...#.",".#.#.....###.","...###.#.###.","............."]},"104729":{"rows":[".............",".##.#.#.#.##.","....#.....#..",".##.#.#####..","...........#.",".#####..###..",".#...........",".#.#.#.##.#..","...#.#.##.##.",".#.#.#.#..##.",".#.#...#.###.",".#...#.......","...#...###.#.",".#.##.#......","...##..###.#.",".#.###.###.#.","............."]},"1299709":{"rows":[".............","...#....##.#.",".#...#..#....",".#.#.#....##.","...#...##.#..",".#.##.#...#..",".......##.##.",".###.#....##.",".......#.....","..##.#####.#.",".#...#.....#.","..##...###.#.",".....#.#.....",".#.###...#.#.",".#.....#.#...",".#.#.#.#.###.","............."]},"1548586":{"rows":[".............",".##.#.#.##.#.","......#......",".####.#.##.#.","........#..#.",".###.##.#.#..",".###.##.#....",".#...#....##.","...#...#.....",".#.###...##..",".#.....#...#.",".#####.#.##..",".......#.....",".###.#...###.",".###.#.#.....","..##.#.#.###.","............."]},"15485863":{"rows":[".............",".##.#.###.##.","......###....",".###.....#.#.",".##..###.#.#.","....#...#....",".##..##.#.##.",".###....#....",".....#....##.",".#.#.#.##....","...#...#####.",".#.#.#.#.....",".....#...###.",".#.#.#.#.....","...#.#.#####.",".#.#.#..###..","............."]},"32452843":{"rows":[".............",".##.##.##....",".#.........#.","...###.###...",".#...#...#.#.",".#.#.#.#.#.#.",".#.#...#.#.#.","...#.#.#.#...",".###.#.#...#.",".......#.#.#.",".###.#.....#.",".....###.#...","......#....#.","..###...####.",".#...#.......","..##.###.#.#.","............."]},"49979687":{"rows":[".............",".#.###.#.###.",".........###.",".#.##.##.....",".#....####.#.","...##.#......",".###....#.##.",".....##.#....",".#.#....###..",".#...###...#.",".#.##....##..","......#####..",".#.##...##...",".#.####....#.","...#....#....",".#.#.##.#.##.","............."]},"67867967":{"rows":[".............",".#.#.#.###.#.",".#.....#...#.","...#.##..###.",".###.........","...#.#####.#.",".#...........","...#.###.#.#.",".#.#.....#...","......#....#.","...##...#....",".#...#....#..","..###..##....",".......#####.",".#.#.#.......",".#.#...#.#.#.","............."]},"86028121":{"rows":[".............",".#.##.##.###.",".#...........",".###.##.##.#.",".........#...",".#.#.###.#.#.",".#.#.#...#.#.",".#.#.#.#.#...","...#.......#.",".#.......#...",".....###...#.",".##.#....#.#.",".....###...#.",".##...####...","....#......#.",".##.###.#.##.","............."]},"193707721":{"rows":[".............",".#.###.#.###.",".......#...#.",".#.###.###...","........##.#.",".#.#.##.##.#.",".#.#.......#.",".#.#.#####...","...#.##..#.#.",".#..#........",".#....###..#.",".#.#.#...#...","......##...#.",".###.....###.",".....###.....",".#.#...#.#.#.","............."]},"982451653":{"rows":[".............",".#.#.###.###.","...#.#.......",".###.#.###.#.",".....#...#.#.",".#.#.#.#.#...","...........#.",".####.####...",".#.......###.",".#.#####.#...","...#.......#.",".#.#.#..##...",".....#.#...#.",".#.#.#..##...","...#.#...###.",".#.#.#.#.#...","............."]},"2147483647":{"rows":[".............",".#.#.##.#.#..",".#........#..","...#.#.#####.",".#.#.#.......","...#.#.###.#.",".#.#....##.#.","...####.##.#.",".#...........","...#...#####.",".####.#...##.","....#..##....",".##.##.###.#.","........#....",".###.##.#.##.",".###.##.#.##.","............."]}};
+render();
+</script>
+</body>
+</html>

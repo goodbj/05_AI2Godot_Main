@@ -1,0 +1,43 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>帮助页预览</title>
+<style>body{margin:0;background:#06101f;display:flex;justify-content:center;align-items:center;height:100vh}canvas{image-rendering:auto}</style>
+</head><body>
+<canvas id="c" width="624" height="1200" style="width:312px;height:600px"></canvas>
+<script>
+// 模拟 wx 环境，canvas 用真 DOM canvas，逻辑坐标 312x600、dpr=2
+const realCanvas = document.getElementById('c');
+const ctx = realCanvas.getContext('2d');
+const touchHandlers = {start:[],move:[],end:[],cancel:[]};
+let MUSIC_ON = true;
+const wx = {
+  createCanvas: () => realCanvas,
+  getWindowInfo: () => ({windowWidth:312,windowHeight:600,pixelRatio:2}),
+  getSystemInfoSync: () => ({windowWidth:312,windowHeight:600,screenWidth:312,screenHeight:600,language:'zh_CN'}),
+  getStorageSync: (k) => localStorage.getItem(k) || '',
+  setStorageSync: (k,v) => localStorage.setItem(k,v),
+  onTouchStart: (h)=>touchHandlers.start.push(h), onTouchMove:(h)=>touchHandlers.move.push(h),
+  onTouchEnd:(h)=>touchHandlers.end.push(h), onTouchCancel:(h)=>touchHandlers.cancel.push(h),
+  onShow:()=>{}, onHide:()=>{},
+  createInnerAudioContext: () => ({stop(){},play(){},onError(){}}),
+  createWebAudioContext: () => null,
+};
+window.wx = wx;
+window.performance = {now:()=>Date.now()};
+window.AudioContext = undefined;
+window.requestAnimationFrame = (fn)=>setTimeout(()=>fn(Date.now()),16);
+window.__touchHandlers = touchHandlers;
+</script>
+<script src="./game.js"></script>
+<script>
+// 等 boot 后点帮助按钮 (233,46) 打开，再等几帧截图
+setTimeout(()=>{
+  const app = window.__mazeHunter;
+  if(!app){ document.title='BOOT FAILED'; return; }
+  app.helpOpen = true; app.helpPage = Number(new URLSearchParams(location.search).get('page') || 0) % 6;
+  app.helpAnim = 0.25;
+  window.__helpApp = app;
+  // 预览页直接驱动演示局，截图才看得到动画推进（实机由主循环驱动）
+  setInterval(() => { if (app.helpOpen && app.helpDemoStep) app.helpDemoStep(1/60); }, 16);
+}, 300);
+</script>
+</body></html>
