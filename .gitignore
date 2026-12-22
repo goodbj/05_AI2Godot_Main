@@ -8,3 +8,6 @@ node_modules/
 miniprogram/dist/
 *.log
 .DS_Store
+
+# 记忆库推送临时目录（AI_Memory 整仓克隆，非本节点素材，不入库）
+_mem_push_tmp/
