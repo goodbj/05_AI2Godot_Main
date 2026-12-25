@@ -40,7 +40,7 @@ zone: project
 - 走本节点专属 Run 邮箱（现役号以 `dispatch_routing.yaml` 本部门段为准）；开工第一件事 `orca orchestration run-list --json` 翻页现查，再 `orca orchestration run-use --id <现役号>` 认领，治 `consumer_fenced`。**ID 是快照，勿照抄旧号。**
 orca orchestration check --run <现役号> --peek --json   # 现役号见 dispatch_routing.yaml 本部门段
 - 找 00_01 公共簇投信箱（现役号见 `dispatch_routing.yaml` 的 `common_inbox.run`，开工现查）；失联兜底同理标 `[待批示]`。
-- **任务真源 = GitHub Issues（`goodbj/AI_Memory`，标签 `部门-05 游戏`）**：被问"任务列表里的活"时第一反应 `gh issue list --repo goodbj/AI_Memory --state open --label "部门-05 游戏"`，**不是翻编排信箱/worktree**。
+- **任务真源 = 本部门 GitHub Issues（`goodbj/05_AI2Godot_Main`）**：部门任务一律建在本部门仓，挂 `部门-05 游戏` 标签；公共/跨部门任务才落 `goodbj/AI_Memory`。被问"任务列表里的活"时第一反应 `gh issue list --repo goodbj/05_AI2Godot_Main --state open`，**不是翻编排信箱/worktree，也不是默认投公共板**。
 
 ## 铁律（灵魂已有，此处只复述红线）
 
