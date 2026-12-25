@@ -1,6 +1,6 @@
 /**
- * 迷阵猎手 V1.1 · 微信小游戏单文件入口
- * 由 scripts/build-wechat-v1_1.js 从 02_maze-hunter-m0_web/迷阵猎手-网页版V1.1.html 抽出并转换。
+ * 蛟龙大战 V1.1 · 微信小游戏单文件入口
+ * 由 scripts/build-wechat-v1_1.js 从 02_maze-hunter-m0_web/蛟龙大战-网页版V1.1.html 抽出并转换。
  * 玩法/数值/手感与网页版 V1.1 完全一致；仅做微信端适配（画布铺满+等比居中、触摸逆变换、存储、音频降级）。
  * 真源只读，勿手改本文件；改玩法请改网页版真源后重跑构建。
  */
@@ -3118,6 +3118,7 @@ const I18N = {
         loseLife: '损失一条命，还剩 {0} 条整命，{1} 颗头命！', hit: '命中 {0}，长度 -1',
         warn: '⚠ 边框出现预警，NPC 即将落地！', enemyFruit: '{0} 吃到星果，长度 +1',
         tailChase: '{0} 锁定玩家尾巴，追尾射击 {1} 秒！',
+        rageOn: '⚠ {0} 狂暴暴走！',
         deathFire: '生命耗尽，被敌方炮火吞没。', deathEaten: '生命耗尽，被 {0} 吞没。',
         victoryBanner: '清场完成！10 个 NPC 全部消灭！', newMaze: '新迷巢：{0}', generating: '地图生成中…', generatingFail: '地图生成失败',
         lifeBonus: '★ 得分奖励：+1 命！',
@@ -3125,6 +3126,9 @@ const I18N = {
         mazeName: '随机迷巢 {0}',
         level5Name: '棋盘死阵',
         tip: '左下摇杆移动 / 顶栏开始暂停 / 右下开火',
+        records: '本机战绩', myBest: '我的最高分', totalGames: '累计场次', clearCount: '通关次数',
+        recordsEmpty: '暂无战绩，开一局试试', recordsClose: '✕  关闭', restartGame: '重玩游戏', help: '玩法帮助',
+        recordRow: '{0}. {1} 分 · {2}-{3} · 击败 {4} · {5}',
     },
     en: {
         title: 'Dragon Duel V1.1', shortTitle: 'Dragon Duel', time: 'Time', score: 'Score', foes: 'Foes', lives: 'L', headLives: 'H', kills: 'Kills', goal: 'Goal', best: 'Best', headshots: 'Heads',
@@ -3140,6 +3144,7 @@ const I18N = {
         loseLife: 'Lost a life — {0} lives left, {1} head lives!', hit: 'Hit {0}, length -1',
         warn: '⚠ Border warning — foes incoming!', enemyFruit: '{0} ate fruit, length +1',
         tailChase: '{0} targets your tail — firing for {1}s!',
+        rageOn: '⚠ {0} ENRAGED!',
         deathFire: 'Out of lives — consumed by enemy fire.', deathEaten: 'Out of lives — eaten by {0}.',
         victoryBanner: 'All clear! 10 foes defeated!', newMaze: 'New maze: {0}', generating: 'Generating maze…', generatingFail: 'Maze generation failed',
         lifeBonus: '★ Score bonus: +1 Life!',
@@ -3147,6 +3152,9 @@ const I18N = {
         mazeName: 'Random Maze {0}',
         level5Name: 'Checker Trap',
         tip: 'Left stick to move / top bar pause / bottom-right FIRE',
+        records: 'Local Records', myBest: 'My Best', totalGames: 'Games', clearCount: 'Clears',
+        recordsEmpty: 'No records yet — start a run', recordsClose: '✕  CLOSE', restartGame: 'Restart Game', help: 'How to Play',
+        recordRow: '{0}. {1} pts · {2}-{3} · {4} kills · {5}',
     },
 };
 let LANG = 'zh';
@@ -3184,6 +3192,8 @@ const TUNING = {
     initialLength: 7,
     maxLength: NPC_BODY,        // 玩家尾巴上限 = NPC 初始尾部长度，不无限加长
     killsToWin: 10,          // 每关击杀 10 个 NPC 才算赢
+    ringInnerExitChance: 0.45, // 四周通路游走时，每次决策向内侧切出的额外加权概率（老泡儿实测降频）
+    ringStayWeight: 0.12,    // 四周通路内继续贴边走的权重倍率，越小越不绕圈
     maxLives: 3,             // 普通命每局初始 3 条（还有独立的头命，见 headLives；命数奖励不封顶）
     playerSpeedBonus: 1.08,  // 同长度玩家比 NPC 快一点点，避免被追死
     npcSpawnTotal: 10,       // 全场 NPC 总数（开场 1 + 补位）
@@ -3293,7 +3303,7 @@ function keyOf(x, y) {
 // BGM 数据：每关一首，base64 内嵌（网页版单文件内联，双击 file:// 能跑）。
 // 占位符由构建脚本用 mp3→base64 填充：01→1-1，02→1-2，03→1-3，04→1-4，05→1-5。
 /**
- * 迷阵猎手 · 微信端 5 关程序化 BGM（老泡儿 2026-12-23 选定）
+ * 蛟龙大战 · 微信端 5 关程序化 BGM（老泡儿 2026-12-23 选定）
  * 1关=#10 星海漂流(116) → 2关=#1 霓虹脉冲(124) → 3关=#7 糖果冲刺(136)
  * → 4关=#4 赛博疾风(142) → 5关=#9 涡轮过载(150)，BPM 逐关递增。
  * 纯 WebAudio 合成、零外链零 base64，真机 wx.createWebAudioContext 可用；
@@ -3535,16 +3545,18 @@ function createSfx() {
                     blip(784, 0.20, 'triangle', 0.07, 784);   // G
                     break;
                 case 'victory':
-                    // 胜利音乐：4 秒上行旋律（老泡儿 2026-12-22 定稿，每关清场后播）
-                    blip(523, 0.35, 'triangle', 0.07, 523, 0.00);   // C
-                    blip(659, 0.35, 'triangle', 0.07, 659, 0.35);   // E
-                    blip(784, 0.35, 'triangle', 0.07, 784, 0.70);   // G
-                    blip(1046, 0.50, 'triangle', 0.07, 1046, 1.05); // C 高音
-                    blip(784, 0.35, 'sine', 0.06, 784, 1.70);      // G
-                    blip(880, 0.35, 'sine', 0.06, 880, 2.05);      // A
-                    blip(988, 0.35, 'sine', 0.06, 988, 2.40);      // B
-                    blip(1046, 0.90, 'triangle', 0.08, 1046, 2.75);// C 收尾长音
-                    blip(1318, 0.90, 'sine', 0.04, 1318, 2.75);    // 高八度泛音
+                    // 胜利音乐：按等待下一关生图的实际时长动态铺满（老泡儿 2026-12-23）
+                    {
+                        const span = Math.max(2.5, (this.victoryDelayTimer || 5 * (TUNING.timeScale || 1)) - 0.15);
+                        const notes = [523, 659, 784, 1046, 784, 880, 988, 1046, 1175, 1318, 1046, 1318];
+                        const step = span / notes.length;
+                        for (let i = 0; i < notes.length; i++) {
+                            const last = i === notes.length - 1;
+                            blip(notes[i], last ? step * 1.6 : step * 0.92, i % 3 === 0 ? 'triangle' : 'sine',
+                                last ? 0.08 : 0.065, notes[i], i * step);
+                        }
+                        blip(1568, step * 1.6, 'sine', 0.035, 1568, (notes.length - 1) * step); // 高八度收尾泛音
+                    }
                     break;
                 case 'warn':
                     blip(330, 0.14, 'square', 0.05, 494); // NPC 出生预警：短促提示
@@ -3714,7 +3726,26 @@ function mazeMeetsSpec(g, targets) {
 }
 
 
+    function buildOpenMaze() {
+        const COLS = 13, ROWS = 17;
+        const rows = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.').join(''));
+        const player = [6, 8];
+        const enemySpawns = [];
+        const corners = [[0, 0], [COLS - 1, 0], [0, ROWS - 1], [COLS - 1, ROWS - 1]];
+        for (const [cx, cy] of corners) {
+            const band = []; // 沿两条边各取 5 格，与第5关模板同口径
+            for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
+                const x = cx + dx, y = cy + dy;
+                if (x < 0 || y < 0 || x >= COLS || y >= ROWS) continue;
+                if (x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1) band.push([x, y]);
+            }
+            enemySpawns.push(band);
+        }
+        return { id: 'maze-open', name: '全空彩蛋', rows, playerSpawn: player, enemySpawns };
+    }
     function generateMaze(seed) {
+    // 3% 彩蛋：全空无墙开阔图，直接取预写模板（同第5关做法）
+    if (((seed >>> 0) % 100) < 3) return buildOpenMaze();
     // V31 原型：禁 3xN 及以上空场（任意 3x3 全空块都不允许），边路禁放砖、纳入全图判定
     const COLS=13, ROWS=17;
     const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -4404,6 +4435,7 @@ class Game {
         this.corpses = []; // 头头对撞失败方尸体：原色→深灰→透明，2 秒后消失
         this.phase = 'playing';
         this.victoryDelayTimer = 0; // 全清后自由活动倒计时（秒）
+        this.rageCheckTimer = 10; // 最后一只 NPC 狂暴检定倒计时（每 10 秒一次，30% 概率）
         this.elapsed = 0;
         this.score = 0;
         this.kills = 0;
@@ -4704,6 +4736,7 @@ class Game {
         this.advance(this.player, dt, speedForLength(this.player.cells.length) * TUNING.playerSpeedBonus);
         this.enemies.forEach((e, i) => { if (e.alive && e.warning === 0)
             this.updateAi(e, i, dt); });
+        this.updateRage(dt);
         this.updateEnemyFire(dt);
         this.updateBullets(dt);
         this.updateFruits(dt);
@@ -4763,7 +4796,8 @@ class Game {
         }
     }
     updateCreature(c, dt) {
-        this.advance(c, dt, speedForLength(c.cells.length));
+        // 狂暴只提速行走（×5 快过子弹），子弹速度、转向规则、长度一律不变。
+        this.advance(c, dt, speedForLength(c.cells.length) * (c.rageTimer > 0 ? 5 : 1));
     }
     /** NPC 自然消亡（死胡同自爆等）：计入击杀并启动补位，避免最后一只没了游戏停滞。 */
     retireEnemy(e, cause) {
@@ -4821,6 +4855,28 @@ class Game {
             }
         }
     }
+    updateRage(dt) {
+        // 只统计已落地的存活 NPC；预警中的不算「最后一只」，避免刚刷出来就检定。
+        let last = null, aliveCount = 0;
+        for (const e of this.enemies) {
+            if (e.rageTimer > 0) e.rageTimer = Math.max(0, e.rageTimer - dt);
+            if (e.alive && e.warning === 0) { aliveCount++; last = e; }
+        }
+        if (aliveCount !== 1 || !last || last.rageTimer > 0) {
+            this.rageCheckTimer = 10; // 狂暴中或不止 1 只时重置 10 秒检定倒计时
+            return;
+        }
+        this.rageCheckTimer -= dt;
+        if (this.rageCheckTimer <= 0) {
+            if (this.rng.next() < 0.30) {
+                last.rageTimer = 10 + this.rng.next() * 10; // 狂暴持续 10~20 秒随机，不对外透露时长
+                if (this.events && this.events.onRage) this.events.onRage(last);
+                this.rageCheckTimer = 10; // 激活后先隔 10 秒再检下一次（届时若仍在狂暴则继续顺延）
+            } else {
+                this.rageCheckTimer = 10; // 未中标：每 10 秒再掷一次 30%
+            }
+        }
+    }
     updateAi(e, index, dt) {
         if (e.firstStepPending) {
             e.firstStepPending = false;
@@ -4832,6 +4888,13 @@ class Game {
             }
         }
         const head = e.cells[0];
+        // 最近走过格短记忆（防边道频繁绕圈）：进新格才记，最多留 16 格
+        if (!e.recentCells) e.recentCells = [];
+        const hk = keyOf(head.x, head.y);
+        if (e.recentCells[e.recentCells.length - 1] !== hk) {
+            e.recentCells.push(hk);
+            if (e.recentCells.length > 16) e.recentCells.shift();
+        }
         // 卡墙兜底：同格滞留超过 1.2s 就强制换方向，防止顶墙原地打转。
         const stallKey = keyOf(head.x, head.y);
         const stall = this.aiStalls[index];
@@ -4866,10 +4929,24 @@ class Game {
             }
         }
         this.chaseTimers[index] = chase;
-        this.aiStates[index] = (chase > 0 || tailChaser) ? '追踪中' : '游走中';
-        if (!this.canContinue(e) || stuck || this.rng.next() < dt * 0.6 / TUNING.timeScale)
+        this.aiStates[index] = e.rageTimer > 0 ? '狂暴暴走' : ((chase > 0 || tailChaser) ? '追踪中' : '游走中');
+        // 边道滞留计时：游走且待在四周通路时累加，进内圈/追击即清零。
+        // 光靠每次决策独立掷骰子压不住连续绕圈，用时间上界保证偶发而非常态。
+        const onRingNow = head.x <= 2 || head.x >= this.maze.cols - 3 || head.y <= 2 || head.y >= this.maze.rows - 3;
+        e.ringStay = (onRingNow && chase <= 0 && !tailChaser) ? (e.ringStay || 0) + dt : 0;
+        // 期望方向才是 advance 实际要走的；顶墙重选只看 e.dir 会每帧覆盖新方向，
+        // 造成边道拐角上下横跳（老泡儿实测「转圈太频繁」真凶），改判 desiredDir。
+        const reroll = chase > 0 || tailChaser
+            ? (this.rng.next() < dt * 0.6 / TUNING.timeScale)
+            : (openDirs.length >= 3 && this.rng.next() < dt * 0.04 / TUNING.timeScale); // 游走只在真路口极低频重选
+        if (!this.canDesire(e) || stuck || reroll)
             this.pickAiDirection(e, index, chase > 0 || tailChaser, tailChaser);
         this.updateCreature(e, dt);
+    }
+    canDesire(e) {
+        const h = e.cells[0];
+        const d = e.desiredDir;
+        return this.maze.canStep(h.x, h.y, d.x, d.y);
     }
     canContinue(e) {
         const h = e.cells[0];
@@ -4894,7 +4971,61 @@ class Game {
             }
             e.desiredDir = this.rng.pick(candidates);
         } else {
-            e.desiredDir = this.rng.pick(options);
+            // 短记忆：刚走过/待过的格子大幅降权，但仍留小概率回头，避免把 NPC 逼死在死端。
+            if (!e.recentCells) e.recentCells = [];
+            const recent = e.recentCells;
+            const weights = options.map((d) => {
+                const k = keyOf(h.x + d.x, h.y + d.y);
+                const rank = recent.indexOf(k);
+                return rank < 0 ? 1.0 : 0.03 + 0.04 * (rank / Math.max(1, recent.length));
+            });
+            // 四周通路降频（老泡儿实测二次收紧）：在边道里贴边走降权，够得着内圈就优先往里钻；
+            // 内圈也少往边道回流，转圈变成偶发而非常态。
+            const onRing = (x, y) => x <= 2 || x >= this.maze.cols - 3 || y <= 2 || y >= this.maze.rows - 3;
+            const hereOnRing = onRing(h.x, h.y);
+            // 边道滞留逃逸锁：贴边逛超过阈值就强制往内圈钻，直到真正跨进内圈才解锁。
+            // 概率闸门是每次决策独立掷骰子，没法保证「不赖着不走」；滞留时间驱动才有上界。
+            // 连最近的向内岔口都还隔着几格时，用「离内圈还有几步」给方向加权，主动奔入口去，不再沿环傻绕。
+            const escapingRing = !chasing && !tailMode && (e.ringStay || 0) > 2.5 * TUNING.timeScale;
+            const distToInner = (x, y) => {
+                if (!onRing(x, y)) return 0;
+                for (const d of DIRECTIONS) {
+                    const ax = x + d.x, ay = y + d.y;
+                    if (this.maze.canStep(x, y, d.x, d.y) && !onRing(ax, ay)) return 1;
+                }
+                let best = 9;
+                for (const d of DIRECTIONS) {
+                    if (!this.maze.canStep(x, y, d.x, d.y)) continue;
+                    const ax = x + d.x, ay = y + d.y;
+                    for (const d2 of DIRECTIONS) {
+                        if (this.maze.canStep(ax, ay, d2.x, d2.y) && !onRing(ax + d2.x, ay + d2.y))
+                            best = Math.min(best, 2);
+                    }
+                }
+                return best;
+            };
+            for (let i = 0; i < options.length; i++) {
+                const nx = h.x + options[i].x, ny = h.y + options[i].y;
+                const targetOnRing = onRing(nx, ny);
+                if (hereOnRing) {
+                    if (targetOnRing) {
+                        weights[i] *= escapingRing ? 0.04 : TUNING.ringStayWeight;
+                        if (escapingRing) weights[i] *= Math.max(0.15, 1 / (distToInner(nx, ny) - 1));
+                    } else if (escapingRing || this.rng.next() < TUNING.ringInnerExitChance) {
+                        weights[i] *= escapingRing ? 8 : 4;
+                    }
+                } else if (targetOnRing) {
+                    weights[i] *= 0.22; // 内圈少往边道回流
+                }
+            }
+            let total = 0;
+            for (const w of weights) total += w;
+            let roll = this.rng.next() * total, chosen = options[options.length - 1];
+            for (let i = 0; i < options.length; i++) {
+                roll -= weights[i];
+                if (roll <= 0) { chosen = options[i]; break; }
+            }
+            e.desiredDir = chosen;
         }
         void index;
     }
@@ -5127,7 +5258,9 @@ class Game {
                 this.enemyFireTimers[i] = Math.min(this.enemyFireTimers[i], 0.6 * TUNING.timeScale);
             if (this.enemyFireTimers[i] > 0)
                 continue;
-            this.enemyFireTimers[i] = TUNING.enemyFireMin + this.rng.next() * (TUNING.enemyFireMax - TUNING.enemyFireMin);
+            // 随机抖动间隔：总频率不变（均值仍是 enemyFireMin~Max 区间），但每次间隔波动更大、无规律
+            const baseGap = TUNING.enemyFireMin + this.rng.next() * (TUNING.enemyFireMax - TUNING.enemyFireMin);
+            this.enemyFireTimers[i] = Math.max(TUNING.enemyFireMin * 0.45, Math.min(TUNING.enemyFireMax * 1.75, baseGap * (0.45 + this.rng.next() * 1.30)));
             this.enemyShoot(e);
         }
     }
@@ -5470,6 +5603,71 @@ function saveString(key, value) {
     }
     catch { /* 存储失败不影响玩法 */ }
 }
+const RECORDS_KEY = 'maze-hunter-records';
+const RECORDS_MAX = 10;
+function loadRecords() {
+    const empty = { v: 1, totalGames: 0, clearCount: 0, list: [] };
+    try {
+        const raw = loadString(RECORDS_KEY);
+        if (!raw) return empty;
+        const d = JSON.parse(raw);
+        if (!d || typeof d !== 'object' || !Array.isArray(d.list)) return empty;
+        const list = d.list.filter(r => r && typeof r.score === 'number' && isFinite(r.score))
+            .slice(0, RECORDS_MAX)
+            .map(r => ({
+                score: Math.max(0, Math.floor(r.score)),
+                level: Math.max(1, Math.floor(r.level || 1)),
+                round: Math.max(1, Math.floor(r.round || 1)),
+                kills: Math.max(0, Math.floor(r.kills || 0)),
+                date: typeof r.date === 'string' ? r.date.slice(0, 16) : '',
+                ts: typeof r.ts === 'number' ? r.ts : 0,
+                win: !!r.win,
+            }));
+        list.sort((a, b) => b.score - a.score || b.ts - a.ts);
+        return {
+            v: 1,
+            totalGames: Math.max(list.length, Math.floor(d.totalGames) || 0),
+            clearCount: Math.max(0, Math.floor(d.clearCount) || 0),
+            list,
+        };
+    } catch { return empty; }
+}
+function saveRecords(records) {
+    try {
+        const clean = {
+            v: 1,
+            totalGames: Math.max(0, Math.floor(records.totalGames) || 0),
+            clearCount: Math.max(0, Math.floor(records.clearCount) || 0),
+            list: (records.list || []).slice(0, RECORDS_MAX),
+        };
+        saveString(RECORDS_KEY, JSON.stringify(clean));
+    } catch { /* 存储失败不影响玩法 */ }
+}
+function appendRecord(entry) {
+    const rec = loadRecords();
+    rec.totalGames += 1;
+    if (entry.win) rec.clearCount += 1;
+    rec.list.push({
+        score: Math.max(0, Math.floor(entry.score || 0)),
+        level: Math.max(1, Math.floor(entry.level || 1)),
+        round: Math.max(1, Math.floor(entry.round || 1)),
+        kills: Math.max(0, Math.floor(entry.kills || 0)),
+        date: entry.date || '',
+        ts: entry.ts || Date.now(),
+        win: !!entry.win,
+    });
+    rec.list.sort((a, b) => b.score - a.score || b.ts - a.ts);
+    rec.list = rec.list.slice(0, RECORDS_MAX);
+    saveRecords(rec);
+    return rec;
+}
+function formatRecordDate(ts) {
+    try {
+        const d = new Date(ts);
+        const p = (n) => (n < 10 ? '0' + n : '' + n);
+        return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    } catch { return ''; }
+}
 /** 构造 Surface；wx 环境走全局 GameGlobal.canvas，浏览器走普通 DOM canvas。 */
 function createSurface() {
     const wx = globalThis.wx;
@@ -5791,6 +5989,19 @@ function drawHeadShape(ctx, size, color, accent, alpha, showMouth, shootFlash, i
 /** 生物身体：每节带渐变高光的六边形甲片 + 头部复眼，星际虫巢原创造型。 */
 function drawCreature(ctx, c, time, debug) {
     if (!c.alive || c.cells.length === 0) return;
+    if (c.rageTimer > 0) {
+        const h = c.cells[0];
+        const pulse = 0.5 + 0.5 * Math.sin(time * 18);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,70,90,' + (0.55 + 0.4 * pulse).toFixed(2) + ')';
+        ctx.lineWidth = 2.5;
+        ctx.shadowColor = '#ff3355'; ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc((h.x + 0.5) * CELL, HUD_TOP + (h.y + 0.5) * CELL, CELL * (0.72 + 0.16 * pulse), 0, Math.PI * 2);
+        ctx.stroke();
+        clearShadow(ctx);
+        ctx.restore();
+    }
     // 出生预警：闪烁真龙头（朝向落地首步方向），3 秒后落地
     if (c.warning > 0) {
         const hx = (c.cells[0].x + 0.5) * CELL;
@@ -6018,6 +6229,173 @@ function drawFruit(ctx, f, time) {
     ctx.closePath(); ctx.stroke();
     ctx.restore();
 }
+function drawDragonEmblem(ctx, cx, cy, scale) {
+    const time = Date.now() / 1000;
+    // 呼吸节律：3.1 秒一吸一呼，微幅缩放 + 上下起伏，像活物在洞口喘气
+    const breath = Math.sin(time * 2.03);
+    const breatheScale = 1 + 0.022 * breath;
+    const floatY = -1.1 * breath;
+    // 微歪头：约 ±1.8°，慢周期，不晃眼
+    const tilt = 0.031 * Math.sin(time * 0.87 + 0.6);
+    // 眨眼：每 4.6 秒一次，闭合 0.17 秒（快速合上再睁开）
+    const blinkPhase = (time + 1.2) % 4.6;
+    const blink = blinkPhase < 0.17
+        ? Math.sin(blinkPhase / 0.17 * Math.PI)
+        : 0;
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(scale, scale);
+    // 洞口：深空径向渐变 + 内缘暗影，营造圆洞纵深
+    ctx.shadowColor = 'rgba(49,226,200,0.55)'; ctx.shadowBlur = 24;
+    const g = ctx.createRadialGradient(0, 0, 6, 0, 0, 46);
+    g.addColorStop(0, '#1c4a80'); g.addColorStop(0.68, '#0a2244'); g.addColorStop(1, '#041029');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 46, 0, Math.PI * 2); ctx.fill();
+    clearShadow(ctx);
+    // 洞壁内阴影
+    const inner = ctx.createRadialGradient(0, -4, 26, 0, 0, 46);
+    inner.addColorStop(0, 'rgba(0,0,0,0)'); inner.addColorStop(1, 'rgba(1,8,22,0.55)');
+    ctx.fillStyle = inner; ctx.beginPath(); ctx.arc(0, 0, 46, 0, Math.PI * 2); ctx.fill();
+    // 后环（完整外圈，龙头探出后会盖住上半段，形成穿插）
+    ctx.strokeStyle = 'rgba(94,200,255,0.8)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, 46, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(49,226,200,0.42)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 0, 39, 0, Math.PI * 2); ctx.stroke();
+
+    const img = getHomeDragonImage();
+    if (img && img.width > 0) {
+        // 上色龙头：比圆洞略大（102x93.5 vs 直径 92），角尖探出圆顶、脸在洞内
+        ctx.save();
+        ctx.translate(0, floatY);
+        ctx.rotate(tilt);
+        ctx.scale(breatheScale, breatheScale);
+        const DW = 102, DH = 93.5, dx = -51, dy = -55;
+        ctx.drawImage(img, dx, dy, DW, DH);
+        // 微表情：眨眼时粉色眼皮合上 + 一条弯弯的闭眼线，像眯眼笑
+        if (blink > 0.02) {
+            const sx = DW / 96, sy = DH / 88;
+            // 眼睛在 96x88 原图上的中心：(25.5,54) 与 (55,54)，半径约 9
+            const eyes = [[25.5, 54], [55, 54]];
+            for (const [ex, ey] of eyes) {
+                const x = dx + ex * sx, y = dy + ey * sy;
+                const rx = 9.5 * sx, ry = 9.5 * sy;
+                // 眼皮从上方压下，盖住眼白与黑瞳
+                ctx.save();
+                ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.clip();
+                const lidTop = y - ry - 1;
+                const lidH = (ry * 2 + 2) * blink;
+                const lid = ctx.createLinearGradient(0, lidTop, 0, lidTop + lidH);
+                lid.addColorStop(0, '#f6b2b6'); lid.addColorStop(1, '#e9969b');
+                ctx.fillStyle = lid;
+                ctx.fillRect(x - rx - 1, lidTop, rx * 2 + 2, lidH);
+                ctx.restore();
+                // 闭眼时的弯弧眼缝
+                if (blink > 0.5) {
+                    ctx.strokeStyle = 'rgba(24,38,62,' + (blink * 0.85).toFixed(2) + ')';
+                    ctx.lineWidth = 1.3;
+                    ctx.beginPath();
+                    ctx.moveTo(x - rx * 0.72, y + ry * 0.15);
+                    ctx.quadraticCurveTo(x, y + ry * 0.52, x + rx * 0.72, y + ry * 0.15);
+                    ctx.stroke();
+                }
+            }
+        }
+        ctx.restore();
+    } else {
+        // 图片未就绪时的矢量兜底（首帧或真机 createImage 暂不可用）
+        ctx.save();
+        ctx.translate(0, floatY); ctx.rotate(tilt); ctx.scale(breatheScale, breatheScale);
+        ctx.fillStyle = UIK.coral;
+        ctx.beginPath();
+        ctx.moveTo(-18, -12); ctx.lineTo(6, -16); ctx.lineTo(20, -6); ctx.lineTo(28, 2);
+        ctx.lineTo(16, 8); ctx.lineTo(20, 14); ctx.lineTo(2, 16); ctx.lineTo(-18, 10);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,198,209,0.85)'; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.fillStyle = UIK.gold;
+        ctx.beginPath(); ctx.moveTo(-6, -14); ctx.lineTo(-14, -25); ctx.lineTo(2, -16); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(4, -15); ctx.lineTo(0, -26); ctx.lineTo(12, -13); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#eaf6ff'; ctx.beginPath(); ctx.arc(11, -3, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#08182f'; ctx.beginPath(); ctx.arc(12, -3, 1.4, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+    }
+    // 洞口前缘：下半弧压在龙下巴上，形成「从圆洞里探出头」的前后遮挡
+    ctx.shadowColor = 'rgba(49,226,200,0.35)'; ctx.shadowBlur = 10;
+    ctx.strokeStyle = 'rgba(94,200,255,0.9)'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(0, 0, 46, 0.16 * Math.PI, 0.84 * Math.PI); ctx.stroke();
+    clearShadow(ctx);
+    ctx.restore();
+}
+const HOME_DRAGON_B64 = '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';
+let homeDragonImg = null;
+function getHomeDragonImage() {
+    if (homeDragonImg !== null) return homeDragonImg;
+    if (typeof wx === 'undefined' || !wx.createImage || !wx.onError) { homeDragonImg = false; return false; }
+    try {
+        const img = wx.createImage();
+        img.onerror = () => { homeDragonImg = false; };
+        img.src = 'data:image/png;base64,' + HOME_DRAGON_B64;
+        homeDragonImg = img; return img;
+    } catch (e) { homeDragonImg = false; return false; }
+}
+function drawHome(ctx, app) {
+    const W = VIEW_W, H = VIEW_H, cx = W / 2;
+    const time = Date.now() / 1000;
+    // 全屏深空渐变，不露局内 HUD / 迷宫 / 摇杆
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#041024'); bg.addColorStop(0.45, '#091d3c'); bg.addColorStop(1, '#040d1e');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // 确定性星尘 + 柔光氛围
+    for (let i = 0; i < 38; i++) {
+        const sx = (i * 79 + 13) % W;
+        const sy = (i * 127 + 29) % H;
+        const tw = 0.25 + 0.75 * Math.abs(Math.sin(time * 1.2 + i * 1.7));
+        ctx.fillStyle = 'rgba(160,220,255,' + (tw * 0.36).toFixed(3) + ')';
+        ctx.fillRect(sx, sy, 2, 2);
+    }
+    const aura = ctx.createRadialGradient(cx, 148, 12, cx, 148, 150);
+    aura.addColorStop(0, 'rgba(49,226,200,0.22)'); aura.addColorStop(1, 'rgba(49,226,200,0)');
+    ctx.fillStyle = aura; ctx.fillRect(0, 0, W, 320);
+    // 顶部：腾讯小游戏胶囊留白（y<58 不摆任何可点元素）
+    uiGlow(ctx, 'MAZE HUNTER', cx, 82, 10, 'rgba(158,220,255,0.75)', 'rgba(94,200,255,0.35)', 'center', '800');
+    drawDragonEmblem(ctx, cx, 148, 1.12);
+    // 标题：大号发光主标题 + 副标题 + 装饰线
+    const title = t('startTitle');
+    uiGlow(ctx, title, cx, 228, title.length > 6 ? 30 : 36, '#9dffe4', 'rgba(49,226,200,0.65)', 'center', '800');
+    ctx.save(); ctx.strokeStyle = 'rgba(49,226,200,0.55)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cx - 62, 252); ctx.lineTo(cx + 62, 252); ctx.stroke(); ctx.restore();
+    uiGlow(ctx, 'V1.1 · ' + t('foes') + ' 10', cx, 272, 11, '#8fc8e8', 'rgba(94,200,255,0.2)', 'center', '700');
+    // 主按钮：开始游戏（大号青色玻璃按钮 + 三角播放徽记）
+    const startY = 318;
+    uiGlass(ctx, cx - 106, startY, 212, 50, 16, 0.82);
+    ctx.save(); ctx.strokeStyle = 'rgba(49,226,200,0.9)'; ctx.lineWidth = 1.8;
+    ctx.shadowColor = 'rgba(49,226,200,0.45)'; ctx.shadowBlur = 14;
+    roundedRect(ctx, cx - 105.5, startY + 0.5, 211, 49, 16); ctx.stroke(); ctx.restore();
+    uiTransport(ctx, cx - 62, startY + 25, 'play', UIK.teal);
+    text(ctx, t('start'), cx + 10, startY + 25, 19, '#eafffa', 'center', '800');
+    // 次按钮：本机战绩 / 玩法帮助（并排）
+    const subY = 380;
+    uiGlass(ctx, cx - 106, subY, 100, 38, 12, 0.72);
+    ctx.save(); ctx.strokeStyle = 'rgba(255,213,77,0.65)'; ctx.lineWidth = 1;
+    roundedRect(ctx, cx - 105.5, subY + 0.5, 99, 37, 12); ctx.stroke(); ctx.restore();
+    text(ctx, t('records'), cx - 56, subY + 19, 12, '#ffe27a', 'center', '700');
+    uiGlass(ctx, cx + 6, subY, 100, 38, 12, 0.72);
+    ctx.save(); ctx.strokeStyle = 'rgba(94,200,255,0.6)'; ctx.lineWidth = 1;
+    roundedRect(ctx, cx + 6.5, subY + 0.5, 99, 37, 12); ctx.stroke(); ctx.restore();
+    text(ctx, t('help'), cx + 56, subY + 19, t('help').length > 5 ? 11 : 12, '#c5eaff', 'center', '700');
+    // 数据条：我的最高分 + 累计场次 / 通关次数
+    const rec = app.records || loadRecords();
+    uiGlass(ctx, cx - 106, 430, 212, 46, 12, 0.6);
+    text(ctx, '★ ' + t('myBest') + '  ' + ((app && app.hud && app.hud.best) || 0), cx, 446, 14, '#ffe27a', 'center', '800');
+    text(ctx, t('totalGames') + ' ' + rec.totalGames + '   ·   ' + t('clearCount') + ' ' + rec.clearCount, cx, 465, 10, '#9fc3d1', 'center');
+    // 玩法提示条
+    const tip = t('startTip');
+    uiGlass(ctx, cx - 106, 488, 212, 24, 10, 0.5);
+    text(ctx, tip, cx, 500, tip.length > 24 ? 9 : 10, '#9fc3d1', 'center');
+    // 底部工具栏：音开关 / 语言切换 / 帮助（避开胶囊，等距三键）
+    uiGlass(ctx, cx - 66, 534, 132, 30, 12, 0.62);
+    uiNote(ctx, cx - 42, 549, MUSIC_ON ? UIK.teal : 'rgba(150,180,210,0.6)', !MUSIC_ON);
+    text(ctx, LANG === 'zh' ? '中' : 'EN', cx, 549, 12, '#c5eaff', 'center', '800');
+    text(ctx, '?', cx + 42, 549, 15, '#c5eaff', 'center', '800');
+    // 底部版本落款
+    text(ctx, 'MAZE HUNTER · V1.1', cx, 582, 9, 'rgba(150,200,230,0.55)', 'center', '700');
+}
 /* ==== 视觉主题：深空水晶舱 ==== */
 var UIK = {
     ink: '#eaf6ff', gold: '#ffd54d', gold2: '#f5a623',
@@ -6153,6 +6531,13 @@ function uiSkull(ctx, cx, cy, s, color) {
     ctx.fillRect(cx + s * 0.2, cy + s * 0.33, s * 0.1, s * 0.1);
     ctx.restore();
 }
+const HOME_START = { x: 156, y: 343, w: 212, h: 50 };
+const HOME_RECORDS = { x: 100, y: 399, w: 100, h: 38 };
+const HOME_HELP = { x: 212, y: 399, w: 100, h: 38 };
+const HOME_MUSIC = { x: 114, y: 549, w: 36, h: 30 };
+const HOME_LANG = { x: 156, y: 549, w: 40, h: 30 };
+const HOME_QUIZ = { x: 198, y: 549, w: 36, h: 30 };
+const nearHome = (b, x, y) => Math.abs(x - b.x) <= b.w / 2 + 4 && Math.abs(y - b.y) <= b.h / 2 + 4;
 // ===== 帮助页：实机场景复刻（独立演示局，零新绘制轮子） =====
 const HELP_DEMO_SEED = 20261222;
 function helpDemoCreate(page) {
@@ -6488,6 +6873,62 @@ function drawHelpPage(ctx, app) {
     text(ctx, LANG === 'zh' ? '✕  关闭' : '✕  CLOSE', hc.x, hc.y, 14, '#fff', 'center', '800');
     ctx.restore();
 }
+function drawRecordsPanel(ctx, app) {
+    const rec = app.records || loadRecords();
+    const cx = VIEW_W / 2;
+    const cy = HUD_TOP + MAP_ROWS * CELL / 2;
+    // 压暗底层，防止误触
+    ctx.save();
+    ctx.fillStyle = 'rgba(3,10,17,0.78)';
+    ctx.fillRect(0, HUD_TOP, VIEW_W, VIEW_H - HUD_TOP);
+    // 主卡：与开始页同套深空水晶框
+    ctx.shadowColor = 'rgba(49,226,200,0.4)'; ctx.shadowBlur = 24;
+    const card = ctx.createLinearGradient(cx - 136, cy - 156, cx + 136, cy + 186);
+    card.addColorStop(0, 'rgba(16,42,72,0.98)');
+    card.addColorStop(0.5, 'rgba(9,25,48,0.98)');
+    card.addColorStop(1, 'rgba(6,16,34,0.98)');
+    ctx.fillStyle = card;
+    roundedRect(ctx, cx - 136, cy - 156, 272, 342, 18); ctx.fill();
+    clearShadow(ctx);
+    ctx.strokeStyle = 'rgba(49,226,200,0.8)'; ctx.lineWidth = 2;
+    roundedRect(ctx, cx - 135, cy - 155, 270, 340, 17); ctx.stroke();
+    ctx.strokeStyle = 'rgba(49,226,200,0.25)'; ctx.lineWidth = 1;
+    roundedRect(ctx, cx - 131, cy - 151, 262, 332, 15); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    roundedRect(ctx, cx - 116, cy - 148, 232, 2, 1); ctx.fill();
+    ctx.restore();
+    // 标题
+    uiTrophy(ctx, cx, cy - 132, 8, UIK.gold);
+    uiGlow(ctx, t('records'), cx, cy - 108, 22, '#9dffe4', 'rgba(49,226,200,0.5)', 'center', '800');
+    // 我的最高分 + 累计场次 / 通关次数
+    uiGlass(ctx, cx - 118, cy - 90, 236, 30, 12, 0.7);
+    text(ctx, '★ ' + t('myBest') + '  ' + (app.hud.best || 0), cx, cy - 75, 16, '#ffe27a', 'center', '700');
+    uiGlass(ctx, cx - 118, cy - 54, 236, 24, 10, 0.55);
+    text(ctx, t('totalGames') + ' ' + rec.totalGames + '   ·   ' + t('clearCount') + ' ' + rec.clearCount, cx, cy - 42, 11, '#9fc3d1', 'center');
+    // 前 10 局列表（按分数降序）
+    const list = rec.list || [];
+    if (!list.length) {
+        text(ctx, t('recordsEmpty'), cx, cy + 45, 12, '#9fc3d1', 'center');
+    } else {
+        text(ctx, t('score') + ' / ' + t('level') + ' / ' + t('kills'), cx - 112, cy - 18, 9, '#6e9ab5', 'left');
+        for (let i = 0; i < list.length; i++) {
+            const r = list[i];
+            const ry = cy + i * 17;
+            if (i % 2 === 0) {
+                ctx.fillStyle = 'rgba(120,190,230,0.08)';
+                roundedRect(ctx, cx - 118, ry - 8, 236, 16, 6); ctx.fill();
+            }
+            const row = t('recordRow', (i + 1), r.score, r.round, r.level, r.kills, formatRecordDate(r.ts));
+            text(ctx, row, cx - 110, ry, 9, i === 0 ? '#ffe27a' : '#d6ebf7', 'left', i === 0 ? '700' : '600');
+        }
+    }
+    // 关闭按钮（与 RECORDS_CLOSE 命中区一致）
+    const rc = RECORDS_CLOSE;
+    uiGlass(ctx, rc.x - rc.w / 2, rc.y - rc.h / 2, rc.w, rc.h, 12, 0.8);
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1;
+    roundedRect(ctx, rc.x - rc.w / 2 + 0.5, rc.y - rc.h / 2 + 0.5, rc.w - 1, rc.h - 1, 12); ctx.stroke();
+    text(ctx, t('recordsClose'), rc.x, rc.y, 14, '#fff', 'center', '800');
+}
 function drawHud(ctx, app) {
     const { game, hud } = app;
     const g = ctx.createLinearGradient(0, 0, VIEW_W, HUD_TOP);
@@ -6500,7 +6941,7 @@ function drawHud(ctx, app) {
     // 霓虹下沿（双层：外柔光 + 内亮线）
     ctx.fillStyle = 'rgba(49,226,200,0.18)'; ctx.fillRect(0, HUD_TOP - 4, VIEW_W, 4);
     ctx.fillStyle = 'rgba(94,200,255,0.85)'; ctx.fillRect(0, HUD_TOP - 2, VIEW_W, 2);
-    // 上行左：关卡徽章（只显示 1-1，中英文都不带文字提示）
+    // 上行左：关卡徽章（老泡儿 2026-12-22：关卡号只显示 1-1，无 "Level" 文字）
     uiGlass(ctx, 8, 5, 52, 20, 9, 0.6);
     ctx.save(); ctx.strokeStyle = 'rgba(255,213,77,0.65)'; ctx.lineWidth = 1;
     roundedRect(ctx, 8.5, 5.5, 51, 19, 9); ctx.stroke(); ctx.restore();
@@ -6508,9 +6949,9 @@ function drawHud(ctx, app) {
     uiGlow(ctx, t('level', app.round, app.level), 27, 15, 12, UIK.gold, 'rgba(255,213,77,0.45)', 'left', '800');
     // 上行正中：标题（中文“蛟龙大战”/英文“Dragon Duel”，字号按英文自动收一档防溢出）
     const st = t('shortTitle');
-    uiGlow(ctx, st, VIEW_W / 2, 15, st.length > 6 ? 15 : 18, '#eaf6ff', 'rgba(94,200,255,0.55)', 'center', '800');
+    uiGlow(ctx, st, 156, 15, st.length > 6 ? 16 : 19, '#eaf6ff', 'rgba(94,200,255,0.55)', 'center', '800');
     ctx.save(); ctx.strokeStyle = 'rgba(49,226,200,0.55)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(VIEW_W / 2 - 34, 27); ctx.lineTo(VIEW_W / 2 + 34, 27); ctx.stroke(); ctx.restore();
+    ctx.beginPath(); ctx.moveTo(122, 27); ctx.lineTo(190, 27); ctx.stroke(); ctx.restore();
     // 下行 y33..59：一排全 26px 高、全 8px 圆角的等距卡槽，间距统一 6px
     // [得分 8..112][▶ 118..144][♪ 150..176][EN 182..208][? 214..240][命 246..272][头 278..304]，左右各留 8px、卡间统一 6px
     const cardY = 33, cardH = 26, cardR = 8, gap = 6;
@@ -6580,6 +7021,74 @@ function drawHud(ctx, app) {
         drawRow();
     }
 }
+// ===== 局部点击引导：可点范围光晕 + 目标格光圈 + BFS 最短路 =====
+const NAV_MAX_STEPS = 7;
+/** 从玩家头格出发 BFS 最短路，返回路径数组；超过 NAV_MAX_STEPS 或不可达返回 null。 */
+function navFindPath(maze, from, goal) {
+    if (!maze || maze.isWall(goal.x, goal.y)) return null;
+    if (goal.x === from.x && goal.y === from.y) return null;
+    const key = (x, y) => x + ',' + y;
+    const q = [[from.x, from.y, 0]];
+    const prev = new Map();
+    prev.set(key(from.x, from.y), null);
+    let head = 0;
+    while (head < q.length) {
+        const [x, y, d] = q[head++];
+        if (x === goal.x && y === goal.y) {
+            if (d > NAV_MAX_STEPS) return null;
+            const path = [];
+            let cur = key(x, y);
+            while (cur) {
+                const [cx, cy] = cur.split(',').map(Number);
+                path.push({ x: cx, y: cy });
+                cur = prev.get(cur);
+            }
+            path.reverse();
+            return path;
+        }
+        if (d >= NAV_MAX_STEPS) continue;
+        for (const dir of DIRECTIONS) {
+            const nx = x + dir.x, ny = y + dir.y, k = key(nx, ny);
+            if (!maze.isWall(nx, ny) && !prev.has(k)) {
+                prev.set(k, key(x, y));
+                q.push([nx, ny, d + 1]);
+            }
+        }
+    }
+    return null;
+}
+/** 绘制可点范围光晕（淡淡的，不抢迷宫对比度）与目标格脉冲光圈。 */
+function drawNavGuide(ctx, app) {
+    const nav = app.navGuide;
+    if (!nav || nav.stepsLeft <= 0 || !app.started || app.paused) return;
+    const g = app.game;
+    const head = g.player.cells[0];
+    const cx = (head.x + 0.5) * CELL;
+    const cy = HUD_TOP + (head.y + 0.5) * CELL;
+    const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 260);
+    ctx.save();
+    const halo = ctx.createRadialGradient(cx, cy, CELL * 0.4, cx, cy, CELL * (NAV_MAX_STEPS + 0.7));
+    halo.addColorStop(0, 'rgba(49,226,200,0.075)');
+    halo.addColorStop(0.72, 'rgba(49,226,200,0.03)');
+    halo.addColorStop(1, 'rgba(49,226,200,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, CELL * (NAV_MAX_STEPS + 0.7), 0, Math.PI * 2);
+    ctx.fill();
+    const target = nav.path[nav.path.length - 1];
+    if (target) {
+        const tx = (target.x + 0.5) * CELL;
+        const ty = HUD_TOP + (target.y + 0.5) * CELL;
+        ctx.strokeStyle = 'rgba(49,226,200,' + (0.45 + pulse * 0.45).toFixed(3) + ')';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(tx, ty, CELL * (0.36 + pulse * 0.1), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(49,226,200,0.16)';
+        ctx.fillRect(target.x * CELL + 2, HUD_TOP + target.y * CELL + 2, CELL - 4, CELL - 4);
+    }
+    ctx.restore();
+}
 function drawTouchControls(ctx, app) {
     const y = HUD_TOP + MAP_ROWS * CELL;
     const bg = ctx.createLinearGradient(0, y, 0, VIEW_H);
@@ -6594,6 +7103,23 @@ function drawTouchControls(ctx, app) {
         ctx.fillRect(sx, sy, 2, 2);
     }
     ctx.fillStyle = 'rgba(94,200,255,0.35)'; ctx.fillRect(0, y, VIEW_W, 2);
+    // 剩余敌龙计数徽章（老泡儿 2026-12-23：放底栏摇杆与开火之间，水晶玻璃卡 + 龙头徽记 + 大号数字）
+    {
+        const remainFoes = Math.max(0, TUNING.killsToWin - (app.game.kills || 0));
+        const bx = 166, by = y + 64;
+        uiGlass(ctx, bx - 48, by - 25, 96, 50, 14, 0.74);
+        ctx.save(); ctx.strokeStyle = 'rgba(255,94,122,0.72)'; ctx.lineWidth = 1.2;
+        roundedRect(ctx, bx - 47.5, by - 24.5, 95, 49, 14); ctx.stroke(); ctx.restore();
+        ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        roundedRect(ctx, bx - 36, by - 23, 72, 1.5, 1); ctx.fill(); ctx.restore();
+        // 小龙头徽记（矢量，真机 JSCore 无 emoji 字形）
+        ctx.save(); ctx.fillStyle = UIK.coral;
+        ctx.beginPath(); ctx.moveTo(bx - 34, by - 13); ctx.lineTo(bx - 28, by - 8); ctx.lineTo(bx - 34, by - 3); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(bx + 34, by - 13); ctx.lineTo(bx + 28, by - 8); ctx.lineTo(bx + 34, by - 3); ctx.closePath(); ctx.fill();
+        ctx.restore();
+        text(ctx, t('foes'), bx, by - 8, 10, '#ffb7c4', 'center', '700');
+        uiGlow(ctx, String(remainFoes), bx, by + 12, 22, '#ffe27a', 'rgba(255,213,77,0.45)', 'center', '800');
+    }
     // 提示文字：挪到底栏上沿、摇杆上方（老泡儿 2026-12-22：把上面腾大、布局更合理）
     {
         const remainEnemies = Math.max(0, TUNING.killsToWin - app.game.kills);
@@ -6665,7 +7191,16 @@ function drawTouchControls(ctx, app) {
 const LANG_BUTTON = { x: 195, y: 46, w: 26, h: 26 };
 const MUSIC_BUTTON = { x: 163, y: 46, w: 26, h: 26 };
     const HELP_BUTTON = { x: 227, y: 46, w: 26, h: 26 }; // 帮助按钮：语言右侧等距，三键同尺寸
-    const HELP_CLOSE = { x: 156, y: 441, w: 116, h: 30 }; // 帮助页关闭按钮：帮助提示卡下方大按钮（中心坐标）
+    const HELP_CLOSE = { x: 156, y: 441, w: 116, h: 30 };
+    // 开始页「本机战绩」入口热区（开始卡内 cy+60..86，cy=268 → 328..354，中心 341）
+    const RECORDS_ENTRY = { x: 156, y: 341, w: 184, h: 26 };
+    // 战绩面板关闭按钮（面板底部，cy=268+168=436）
+    const RECORDS_CLOSE = { x: 156, y: 436, w: 116, h: 30 };
+    const nearRecordsEntry = (x, y) => Math.abs(x - RECORDS_ENTRY.x) <= RECORDS_ENTRY.w / 2 + 4 && Math.abs(y - RECORDS_ENTRY.y) <= RECORDS_ENTRY.h / 2 + 4;
+    const nearRecordsClose = (x, y) => Math.abs(x - RECORDS_CLOSE.x) <= RECORDS_CLOSE.w / 2 + 4 && Math.abs(y - RECORDS_CLOSE.y) <= RECORDS_CLOSE.h / 2 + 4;
+    // 暂停卡「重玩游戏」按钮（暂停卡内 cy+30..60，cy=268 → 298..328，中心 313）
+    const RESTART_GAME = { x: 156, y: 313, w: 184, h: 30 };
+    const nearRestartGame = (x, y) => Math.abs(x - RESTART_GAME.x) <= RESTART_GAME.w / 2 + 4 && Math.abs(y - RESTART_GAME.y) <= RESTART_GAME.h / 2 + 4; // 帮助页关闭按钮：帮助提示卡下方大按钮（中心坐标）
 function drawOverlay(ctx, app) {
     const { game } = app;
     if (game.phase === 'playing' || game.phase === 'victory_delay') return;
@@ -6766,6 +7301,7 @@ function render(ctx, app, options = {}) {
         ctx.translate((Math.random() - 0.5) * app.shake, (Math.random() - 0.5) * app.shake);
     }
     drawMaze(ctx, game.maze, time, app.level);
+    drawNavGuide(ctx, app);
     if (game.drawDeadEndMarkers) game.drawDeadEndMarkers(ctx, time);
     for (const f of game.fruits)
         drawFruit(ctx, f, time);
@@ -6826,6 +7362,13 @@ function render(ctx, app, options = {}) {
     }
     ctx.restore();
     clearShadow(ctx);
+    if (!app.started) {
+        drawHome(ctx, app);
+        if (app.helpOpen) drawHelpPage(ctx, app);
+    if (app.recordsOpen) drawRecordsPanel(ctx, app);
+        void hud;
+        return;
+    }
     drawHud(ctx, app);
     drawTouchControls(ctx, app);
     if (app.generating) {
@@ -6834,12 +7377,12 @@ function render(ctx, app, options = {}) {
         text(ctx, t('generating'), VIEW_W / 2, HUD_TOP + MAP_ROWS * CELL / 2, 18, '#8affdc', 'center', '700');
     }
     if (app.paused && game.phase === 'playing')
-        drawPauseOverlay(ctx, app.started);
+        drawPauseOverlay(ctx, app.started, app);
     drawOverlay(ctx, app);
     if (app.helpOpen) drawHelpPage(ctx, app);
     void hud;
 }
-function drawPauseOverlay(ctx, started) {
+function drawPauseOverlay(ctx, started, app) {
     ctx.fillStyle = 'rgba(3,10,17,0.66)';
     ctx.fillRect(0, HUD_TOP, VIEW_W, MAP_ROWS * CELL);
     const cx = VIEW_W / 2;
@@ -6872,23 +7415,36 @@ function drawPauseOverlay(ctx, started) {
     ctx.restore();
     if (!started) {
         // 奖杯徽记居中于标题上方（老泡儿：英文 Dragon Duel 长标题不再和图标重叠）
-        uiTrophy(ctx, cx, cy - 66, 9, UIK.gold);
+        uiTrophy(ctx, cx, cy - 70, 9, UIK.gold);
         const st = t('startTitle');
-        uiGlow(ctx, st, cx, cy - 38, st.length > 6 ? 22 : 27, '#9dffe4', 'rgba(49,226,200,0.5)', 'center', '800');
+        uiGlow(ctx, st, cx, cy - 46, st.length > 6 ? 22 : 27, '#9dffe4', 'rgba(49,226,200,0.5)', 'center', '800');
         // 开始提示：发光胶囊
-        uiGlass(ctx, cx - 92, cy - 8, 184, 30, 14, 0.7);
-        text(ctx, t('startHint'), cx, cy + 7, 15, '#ffd9c4', 'center', '700');
+        uiGlass(ctx, cx - 92, cy - 24, 184, 26, 13, 0.7);
+        text(ctx, t('startHint'), cx, cy - 11, 14, '#ffd9c4', 'center', '700');
+        // 我的最高分：本机 storage 里读出来的历史最高分（老泡儿 2026-12-23）
+        uiGlass(ctx, cx - 92, cy + 6, 184, 22, 10, 0.55);
+        text(ctx, '★ ' + t('myBest') + '  ' + ((app && app.hud && app.hud.best) || 0), cx, cy + 17, 12, '#ffe27a', 'center', '700');
         // 玩法提示：玻璃小条（英文更长时自动缩字号，防溢出）
         const tip = t('startTip');
-        uiGlass(ctx, cx - 112, cy + 30, 224, 26, 12, 0.55);
+        uiGlass(ctx, cx - 112, cy + 32, 224, 22, 10, 0.55);
         text(ctx, tip, cx, cy + 43, tip.length > 24 ? 9 : 10, '#9fc3d1', 'center');
+        // 本机战绩入口（真榜留未来联机版）
+        uiGlass(ctx, cx - 92, cy + 60, 184, 26, 12, 0.7);
+        ctx.strokeStyle = 'rgba(255,213,77,0.55)'; ctx.lineWidth = 1;
+        roundedRect(ctx, cx - 91.5, cy + 60.5, 183, 25, 12); ctx.stroke();
+        text(ctx, t('records') + '  ›', cx, cy + 73, 13, '#ffe27a', 'center', '700');
     } else {
         uiTransport(ctx, cx, cy - 58, 'pause', UIK.teal);
         const pt = t('paused');
         uiGlow(ctx, pt, cx, cy - 32, pt.length > 6 ? 22 : 26, '#9dffe4', 'rgba(49,226,200,0.5)', 'center', '800');
         const ph = t('pauseHint');
-        uiGlass(ctx, cx - 112, cy + 12, 224, 28, 12, 0.6);
-        text(ctx, ph, cx, cy + 26, ph.length > 24 ? 10 : 12, '#9fc3d1', 'center');
+        uiGlass(ctx, cx - 112, cy - 4, 224, 26, 12, 0.6);
+        text(ctx, ph, cx, cy + 9, ph.length > 24 ? 10 : 12, '#9fc3d1', 'center');
+        // 重玩游戏：与重新打开小程序同效，从 1-1 开始、所有数据初始化（老泡儿 2026-12-23）
+        uiGlass(ctx, cx - 92, cy + 30, 184, 30, 12, 0.72);
+        ctx.save(); ctx.strokeStyle = 'rgba(255,94,122,0.65)'; ctx.lineWidth = 1;
+        roundedRect(ctx, cx - 91.5, cy + 30.5, 183, 29, 12); ctx.stroke(); ctx.restore();
+        text(ctx, t('restartGame') + '  ↻', cx, cy + 45, 13, '#ff9fb0', 'center', '700');
     }
 }
 /** 建局；供平台层和自测脚本共用。 */
@@ -6992,9 +7548,10 @@ function boot() {
         onDeath: (cause) => { sfx.play('death'); shake = 14; setBanner(cause); },
         onPlayerDeath: () => { sfx.play('death'); shake = 10; },
         onLose: (cause) => { sfx.play('lose'); setBanner(cause); },
-        onVictory: () => { sfx.play('victory'); setBanner(t('victoryBanner')); },
+        onVictory: () => { setBanner(t('victoryBanner')); }, // 胜利音乐已在 onVictoryDelay 播过，结算不重播
+        onRage: (e) => { sfx.play('warn'); setBanner(t('rageOn', e.label)); },
         onVictoryDelay: () => {
-            sfx.play('victory'); // 敌龙清零立刻播 4 秒胜利音乐
+            sfx.play('victory'); // 清场即播，旋律铺满整段等待下一关生图时间
             // 全清自由活动这 5 秒先别闲着：后台算下一关地图，点下一关时直接取缓存。
             // 用 setTimeout 让主循环先把本帧画完，避免同步生成卡住倒计时第一帧。
             setTimeout(() => {
@@ -7039,6 +7596,7 @@ function boot() {
                 : generateMaze(Date.now() ^ (Math.random() * 0x7fffffff));
         }
         app.game = makeGame();
+        app.navGuide = null;
         // 头命库存跨局持久：过关新局从全局 bankedHeadLives 恢复，不清零（旧 bug：后台发2颗，重开显示头x0）
         // 注意：命没了走 restart() 时 bankedHeadLives 已被清零，这里读到的就是 0
         app.game.headLives = bankedHeadLives;
@@ -7110,6 +7668,7 @@ function boot() {
         hud.bannerTimer = 3;
     };
     const togglePause = () => {
+        app.navGuide = null;
         if (app.game.phase === 'victory_delay') return; // 全清倒计时期间不响应重开/暂停，让玩家安心吃果子
         // 三态循环：开始 → 暂停 → 继续 →（结算后）开始
         if (app.game.phase !== 'playing' && app.game.phase !== 'victory_delay') {
@@ -7184,6 +7743,38 @@ function boot() {
     const nearHelpButton = (x, y) => Math.abs(x - HELP_BUTTON.x) <= HELP_BUTTON.w / 2 + 3 && Math.abs(y - HELP_BUTTON.y) <= HELP_BUTTON.h / 2 + 3;
     const nearHelpClose = (x, y) => Math.abs(x - HELP_CLOSE.x) <= HELP_CLOSE.w / 2 + 4 && Math.abs(y - HELP_CLOSE.y) <= HELP_CLOSE.h / 2 + 4;
     app.helpOpen = false; app.helpPage = 0; app.helpAnim = 0;
+    app.recordsOpen = false; app.records = loadRecords();
+    app.toggleRecords = (open) => { app.recordsOpen = typeof open === 'boolean' ? open : !app.recordsOpen; app.records = loadRecords(); };
+    app.restartGame = () => {
+        // 与重新打开小程序同效：清本机最高分与本机战绩，关卡/分数/命/头命/爆头/奖励全初始化，停 BGM 回到开始页
+        saveString('maze-hunter-best', '0');
+        saveString(RECORDS_KEY, '');
+        best = 0;
+        hud.best = 0;
+        app.records = loadRecords();
+        app.recordsOpen = false;
+        app.helpOpen = false; app.helpDemo = null;
+        paused = true; app.paused = true;
+        started = false; app.started = false;
+        bgm.stop();
+        app.level = 1; app.round = 1;
+        applyLevel(1);
+        resetRunCounters();
+        nextTemplateCache = null;
+        currentTemplate = generateMaze(Date.now() & 0x7fffffff);
+        currentTemplate.level = 1; currentTemplate.round = 1;
+        app.game = makeGame();
+        hud.score = 0; hud.kills = 0; hud.time = 0;
+        hud.length = TUNING.initialLength; hud.speed = speedForLength(TUNING.initialLength);
+        hud.mapName = currentTemplate.name;
+        hud.banner = t('startTip'); hud.bannerTimer = 4;
+        control.joyId = -1; control.joyX = 0; control.joyY = 0;
+        control.fire = false; control.restart = false;
+        app.navGuide = null;
+        shake = 0; app.shake = 0;
+        generating = false; app.generating = false;
+        resultSaved = false;
+    };
     app.helpDemo = null; app.helpDemoStep = (dt) => { if (app.helpDemo) helpDemoStep(app, dt); };
     const nearMusicButton = (x, y) => Math.abs(x - MUSIC_BUTTON.x) <= MUSIC_BUTTON.w / 2 + 3 && Math.abs(y - MUSIC_BUTTON.y) <= MUSIC_BUTTON.h / 2 + 3;
     // 结算页按钮命中区（与 drawOverlay 对齐）
@@ -7191,10 +7782,28 @@ function boot() {
     const inMainButton = (x, y) => Math.abs(x - VIEW_W / 2) <= 88 && y >= overlayCy + 30 && y <= overlayCy + 68;
     const inAdButton = (x, y) => Math.abs(x - VIEW_W / 2) <= 88 && y >= overlayCy + 76 && y <= overlayCy + 108;
     const handleTap = (x, y) => {
+        if (!started) {
+            if (nearHome(HOME_START, x, y)) { togglePause(); return true; }
+            if (nearHome(HOME_RECORDS, x, y)) { app.toggleRecords(true); return true; }
+            if (nearHome(HOME_HELP, x, y) || nearHome(HOME_QUIZ, x, y)) { app.helpOpen = true; app.helpPage = 0; app.helpAnim = 0; app.helpDemo = null; return true; }
+            if (nearHome(HOME_MUSIC, x, y)) {
+                MUSIC_ON = !MUSIC_ON;
+                saveString('maze-hunter-music', MUSIC_ON ? 'on' : 'off');
+                if (MUSIC_ON) bgm.unlock(); else bgm.stop();
+                return true;
+            }
+            if (nearHome(HOME_LANG, x, y)) { app.setLang(LANG === 'zh' ? 'en' : 'zh'); return true; }
+            return true;
+        }
+        if (paused && started && nearRestartGame(x, y)) { app.restartGame(); return true; }
+        if (app.recordsOpen) { // 战绩面板：点关闭或面板外任意处关闭，绝不穿透到开始/结算
+            app.recordsOpen = false; app.records = loadRecords(); return true;
+        }
         if (app.helpOpen) { // 帮助页：点 ✕ 或左半关闭，其余翻页
             if (nearHelpClose(x, y) || x < VIEW_W * 0.28) { app.helpOpen = false; app.helpDemo = null; return true; }
             app.helpPage = (app.helpPage + 1) % 6; app.helpAnim = 0; app.helpDemo = null; return true;
         }
+        if (!started && nearRecordsEntry(x, y)) { app.toggleRecords(true); return true; }
         if (nearHelpButton(x, y)) { app.helpOpen = true; app.helpPage = 0; app.helpAnim = 0; app.helpDemo = null; return true; }
         if (nearMusicButton(x, y)) {
             MUSIC_ON = !MUSIC_ON;
@@ -7236,6 +7845,16 @@ function boot() {
             setTimeout(() => { control.fire = false; }, 100);
             return true;
         }
+        // 局部 7 格点击引导：只认迷宫道路格，墙/底栏/超范围不响应；开火与引导互不干扰
+        if (y >= HUD_TOP && y < HUD_TOP + MAP_ROWS * CELL && x >= 0 && x < MAP_COLS * CELL) {
+            const gx = Math.floor(x / CELL), gy = Math.floor((y - HUD_TOP) / CELL);
+            const path = navFindPath(app.game.maze, app.game.player.cells[0], { x: gx, y: gy });
+            if (path) {
+                app.navGuide = { path, stepsLeft: path.length - 1 };
+                app.game.setDirection({ x: path[1].x - path[0].x, y: path[1].y - path[0].y });
+            }
+            return true;
+        }
         return false;
     };
     // touchstart 当下就分发按钮/结算页点击（surface 内部持有该回调），不等被屏蔽的合成 mousedown
@@ -7275,6 +7894,7 @@ function boot() {
             control.joyX = nx;
             control.joyY = ny;
             if (len > 10) {
+                app.navGuide = null;
                 if (Math.abs(dx) > Math.abs(dy))
                     app.game.setDirection({ x: dx > 0 ? 1 : -1, y: 0 });
                 else
@@ -7288,6 +7908,7 @@ function boot() {
         const dy = y - touchOrigin.y;
         if (Math.max(Math.abs(dx), Math.abs(dy)) < 14)
             return;
+        app.navGuide = null;
         if (Math.abs(dx) > Math.abs(dy))
             app.game.setDirection({ x: dx > 0 ? 1 : -1, y: 0 });
         else
@@ -7309,6 +7930,7 @@ function boot() {
         last = nowMs();
         // 切后台自动暂停，回到前台不偷跑
         if (hidden && app.game.phase === 'playing' && !paused) {
+            app.navGuide = null;
             paused = true;
             app.paused = true;
             bgm.pause();
@@ -7321,6 +7943,15 @@ function boot() {
         last = now;
         if (!paused && !generating && !app.helpOpen)
             app.game.update(dt);
+        if (app.navGuide && !paused && !app.helpOpen) {
+            const nh = app.game.player.cells[0], np = app.navGuide.path;
+            while (np.length > 1 && nh.x === np[1].x && nh.y === np[1].y) np.shift();
+            if (np.length > 1 && Math.abs(nh.x - np[1].x) + Math.abs(nh.y - np[1].y) === 1 && app.game.maze.canStep(nh.x, nh.y, np[1].x - nh.x, np[1].y - nh.y)) {
+                app.game.setDirection({ x: np[1].x - nh.x, y: np[1].y - nh.y });
+            } else if (np.length <= 1 || (nh.x === np[0].x && nh.y === np[0].y) || Math.abs(nh.x - np[1].x) + Math.abs(nh.y - np[1].y) !== 1) {
+                app.navGuide = null;
+            }
+        }
         // 尸体动画独立推进：玩家对撞死亡后 phase=dead，仍要把 2 秒灰化渐隐走完
         app.game.updateCorpses(dt);
         if (generating) {
@@ -7361,6 +7992,7 @@ function boot() {
         hud.bannerTimer = Math.max(0, hud.bannerTimer - dt);
         // 结算落定：一次性写入最高分（浏览器 localStorage / 微信 storage 双端通用）。自由活动结束进入 victory 后再落定。
         if (app.game.phase === 'victory' || app.game.phase === 'dead') {
+            app.navGuide = null;
             resultSaved = true;
             const finalScore = runScore + app.game.score; // 本轮最终累计分
             totalScore = finalScore; // 历史字段同步（不再逐关累加，避免重复）
@@ -7368,6 +8000,11 @@ function boot() {
                 best = finalScore;
                 saveString('maze-hunter-best', String(best));
             }
+            const now = Date.now();
+            app.records = appendRecord({
+                score: finalScore, level: app.level, round: app.round, kills: app.game.kills,
+                win: app.game.phase === 'victory', date: formatRecordDate(now), ts: now,
+            });
             hud.best = best;
         }
         if (app.helpOpen) { app.helpAnim += dt; app.helpDemoStep(dt); }
@@ -7395,6 +8032,25 @@ globalThis.__mazeTest.drawHelpPage = drawHelpPage;
 globalThis.__mazeTest.createBgm = createBgm;
 globalThis.__mazeTest.BGM_TRACKS = BGM_TRACKS;
 globalThis.__mazeTest.BGM_SCORES = BGM_SCORES;
+globalThis.__mazeTest.loadRecords = loadRecords;
+globalThis.__mazeTest.saveRecords = saveRecords;
+globalThis.__mazeTest.appendRecord = appendRecord;
+globalThis.__mazeTest.drawRecordsPanel = drawRecordsPanel;
+globalThis.__mazeTest.RECORDS_KEY = RECORDS_KEY;
+globalThis.__mazeTest.RECORDS_MAX = RECORDS_MAX;
+globalThis.__mazeTest.drawTouchControls = drawTouchControls;
+globalThis.__mazeTest.getHomeDragonImage = getHomeDragonImage;
+globalThis.__mazeTest.HOME_DRAGON_B64 = HOME_DRAGON_B64;
+globalThis.__mazeTest.drawHome = drawHome;
+globalThis.__mazeTest.HOME_START = HOME_START;
+globalThis.__mazeTest.HOME_RECORDS = HOME_RECORDS;
+globalThis.__mazeTest.HOME_HELP = HOME_HELP;
+globalThis.__mazeTest.HOME_MUSIC = HOME_MUSIC;
+globalThis.__mazeTest.HOME_LANG = HOME_LANG;
+globalThis.__mazeTest.HOME_QUIZ = HOME_QUIZ;
+globalThis.__mazeTest.NAV_MAX_STEPS = NAV_MAX_STEPS;
+globalThis.__mazeTest.navFindPath = navFindPath;
+globalThis.__mazeTest.drawNavGuide = drawNavGuide;
 
 })();
 

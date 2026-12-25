@@ -20,24 +20,49 @@ const wx = {
   onShow:()=>{}, onHide:()=>{},
   createInnerAudioContext: () => ({stop(){},play(){},onError(){}}),
   createWebAudioContext: () => null,
+  createImage: () => new Image(),
 };
 window.wx = wx;
 window.performance = {now:()=>Date.now()};
 window.AudioContext = undefined;
 window.requestAnimationFrame = (fn)=>setTimeout(()=>fn(Date.now()),16);
-window.__touchHandlers = touchHandlers;
+window.__touchHandlers = touchHandlers; wx._touchHandlers = touchHandlers;
 </script>
 <script src="./game.js"></script>
 <script>
-// 等 boot 后点帮助按钮 (233,46) 打开，再等几帧截图
-setTimeout(()=>{
-  const app = window.__mazeHunter;
-  if(!app){ document.title='BOOT FAILED'; return; }
-  app.helpOpen = true; app.helpPage = Number(new URLSearchParams(location.search).get('page') || 0) % 6;
-  app.helpAnim = 0.25;
-  window.__helpApp = app;
-  // 预览页直接驱动演示局，截图才看得到动画推进（实机由主循环驱动）
-  setInterval(() => { if (app.helpOpen && app.helpDemoStep) app.helpDemoStep(1/60); }, 16);
-}, 300);
-</script>
+// 等 boot 后按 URL 参数展示：play=进局 / pause=暂停卡 / records=本机战绩 / page=帮助页 / 默认开始页
+(function(){
+  const q = new URLSearchParams(location.search);
+  let done = false;
+  const timer = setInterval(()=>{
+    const app = window.__mazeHunter, T = window.__mazeTest;
+    if(!app || !T) return;
+    clearInterval(timer); done = true;
+    if (q.has('records')) {
+      if (q.get('demo') === '1' && T.appendRecord && !T.loadRecords().list.length) {
+        const now = Date.now();
+        for (let i = 0; i < 10; i++) T.appendRecord({ score: 3200 - i * 230, level: 1 + (i % 5), round: 1 + (i % 2), kills: 12 - i, win: i === 0, ts: now - i * 3600000 });
+      }
+      app.records = T.loadRecords();
+      app.hud.best = 3200;
+      app.recordsOpen = true;
+    } else if (q.has('page')) {
+      app.helpOpen = true; app.helpPage = Number(q.get('page')) % 6; app.helpAnim = 0.25;
+      setInterval(() => { if (app.helpOpen && app.helpDemoStep) app.helpDemoStep(1/60); }, 16);
+    } else if (q.has('play') || q.has('pause')) {
+      // 模拟点击顶栏 ▶ 开跑，再按需暂停，走真实 handleTap 链路
+      const c = document.getElementById('c');
+      const r = c.getBoundingClientRect();
+      const tap = (x, y) => {
+        const t = { clientX: r.left + x * (r.width / 312), clientY: r.top + y * (r.height / 600), identifier: 1 };
+        wx._touchHandlers.start.forEach(h => h({ touches: [t], changedTouches: [t] }));
+        wx._touchHandlers.end.forEach(h => h({ touches: [], changedTouches: [t] }));
+      };
+      tap(131, 46);
+      if (q.has('pause')) tap(131, 46);
+    }
+    window.__helpApp = app; document.title = 'READY ' + (app.recordsOpen ? 'RECORDS' : 'START') + ' ' + (T.loadRecords().list.length);
+    document.body.setAttribute('data-preview', 'records=' + app.recordsOpen + ',list=' + T.loadRecords().list.length);
+  }, 50);
+})();
 </body></html>
