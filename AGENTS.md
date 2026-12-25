@@ -29,10 +29,11 @@ zone: project
 
 ## 任务真源
 
-- 所有任务、代码提交、问题、验收都对应 **GitHub Issue**：
-  `goodbj/AI_Memory --state open --label "部门-05 游戏,验收-本部门,P1 最优先"`
-- 乘法格斗王相关 Issue 统一标签：`部门-05 游戏,验收-本部门,P1 最优先`；优先级最优先，认领前必检查 Label 缺失补齐
-- Issue body 必须包含：`issue_id`（如 `Issue #489`）+`变现/审核/复活/首页版本`等字段，不明一律挂 `P1 最优先`
+- 所有任务、代码提交、问题、验收都对应 **本部门仓 GitHub Issue**：
+  `goodbj/05_AI2Godot_Main --state open --label "部门-05 游戏,验收-本部门,P1 最优先"`
+- 乘法格斗王相关 Issue 统一落 `goodbj/05_AI2Godot_Main`，标签：`部门-05 游戏,验收-本部门,P1 最优先`；优先级最优先，认领前必检查 Label 缺失补齐
+- 公共/跨部门任务才落 `goodbj/AI_Memory` 加 `部门-05 游戏` 标签；部门自建任务不得误投公共板（误投实例已关闭：`goodbj/AI_Memory#507`/`#508`，真身 `goodbj/05_AI2Godot_Main#1`）
+- Issue body 必须包含：`issue_id`（如 `Issue #1`）+`变现/审核/复活/首页版本`等字段，不明一律挂 `P1 最优先`
 
 ## 本工位负责的游戏：乘法格斗王·西部枪战
 
@@ -93,7 +94,7 @@ zone: project
     --body "<验收项逐条核对 + 路径 + commit SHA>" \
     --type worker_done --outcome succeeded
   ```
-- **不越级**：只跟主管 `05_00` 沟通；下单人失联才投公共簇信箱 `run_385c4051d8ab` 找顶层统筹 00_01
+- **不越级**：只跟主管 `05_00` 沟通；下单人失联才投公共簇信箱（现役号见 `dispatch_routing.yaml` 的 `common_inbox.run`，开工现查；旧号 `run_385c4051d8ab` 已 GC 作废）找顶层统筹 00_01
 - **发文件附路径**：给老泡儿/跨部门发 KPI/复盘/决策类文件必须附磁盘绝对路径（`E:/AI/orca_workspaces/...`）
 
 ## 开工动作（每次会话必做）
