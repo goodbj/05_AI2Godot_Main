@@ -52,7 +52,7 @@ zone: project
     --type worker_done --outcome succeeded
   ```
 - **不越级**：只跟主管 `05_00` 沟通；下单人失联才投公共簇信箱 `公共簇信箱现役号（见 dispatch_routing.yaml common_inbox.run）` 标 `[待批示]`
-- **任务真源**：`gh issue list --repo goodbj/AI_Memory --state open --label "部门-05 游戏"`
+- **任务真源**：`gh issue list --repo goodbj/05_AI2Godot_Main --state open --label "部门-05 游戏"`（2026-12-27 Issue #533 纠偏：与 dispatch_routing.yaml 05 段 repo 对齐）
 
 ## 开工动作（每次会话必做）
 
