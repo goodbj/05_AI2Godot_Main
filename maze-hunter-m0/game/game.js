@@ -598,7 +598,20 @@ function createWechatSurface(wx) {
     const startHandlers = [];
     const moveHandlers = [];
     const endHandlers = [];
+    const keyDownHandlers = [];
+    const keyUpHandlers = [];
     const visibilityHandlers = [];
+    // 记录当前按下的键：wx.onKeyDown 无 repeat 字段，靠这个去重，防止长按连发 r/n 等一次性动作
+    const pressedKeys = new Set();
+    const clearKeys = () => {
+        if (pressedKeys.size === 0)
+            return;
+        const keys = Array.from(pressedKeys);
+        pressedKeys.clear();
+        for (const key of keys)
+            for (const h of keyUpHandlers)
+                h(key);
+    };
     wx.onTouchStart((e) => {
         for (const t of e.touches)
             for (const h of startHandlers)
@@ -618,8 +631,38 @@ function createWechatSurface(wx) {
     wx.onTouchCancel(end);
     wx.onShow(() => { for (const h of visibilityHandlers)
         h(false); });
-    wx.onHide(() => { for (const h of visibilityHandlers)
+    wx.onHide(() => { clearKeys(); for (const h of visibilityHandlers)
         h(true); });
+    // PC 端键盘：仅基础库 3.6.0+ 的 PC 环境提供 onKeyDown/onKeyUp，移动端没有则跳过
+    const registerKeyDown = wx.onKeyDown;
+    const registerKeyUp = wx.onKeyUp;
+    if (typeof registerKeyDown === 'function' && typeof registerKeyUp === 'function') {
+        const toKey = (e) => String(e && e.key ? e.key : '').toLowerCase();
+        registerKeyDown.call(wx, (e) => {
+            const key = toKey(e);
+            if (!key || pressedKeys.has(key))
+                return;
+            pressedKeys.add(key);
+            for (const h of keyDownHandlers)
+                h(key);
+        });
+        registerKeyUp.call(wx, (e) => {
+            const key = toKey(e);
+            if (!key || !pressedKeys.has(key))
+                return;
+            pressedKeys.delete(key);
+            for (const h of keyUpHandlers)
+                h(key);
+        });
+    }
+    // PC 最小化/切走时可能收不到 keyup，清掉按下的键，防失焦卡键
+    const registerWindowState = wx.onWindowStateChange;
+    if (typeof registerWindowState === 'function') {
+        registerWindowState.call(wx, (e) => {
+            if (e && e.state === 'minimize')
+                clearKeys();
+        });
+    }
     return {
         canvas,
         get width() { return canvas.width; },
@@ -627,8 +670,8 @@ function createWechatSurface(wx) {
         onTouchStart(h) { startHandlers.push(h); },
         onTouchMove(h) { moveHandlers.push(h); },
         onTouchEnd(h) { endHandlers.push(h); },
-        onKeyDown() { },
-        onKeyUp() { },
+        onKeyDown(h) { keyDownHandlers.push(h); },
+        onKeyUp(h) { keyUpHandlers.push(h); },
         onPointerDown() { },
         onVisibilityChange(h) { visibilityHandlers.push(h); },
         requestFrame(cb) { globalThis.requestAnimationFrame(cb); },
@@ -645,13 +688,13 @@ function createBrowserSurface() {
     const keyDownHandlers = [];
     const keyUpHandlers = [];
     const visibilityHandlers = [];
-    const scale = (client, css, size) => Math.round((client - css) * size);
+    const scale = (client, origin, css, size) => Math.round((client - origin) * size / css);
     canvas.addEventListener('touchstart', (e) => {
         e.preventDefault();
         const rect = canvas.getBoundingClientRect();
         for (const t of Array.from(e.changedTouches)) {
             for (const h of startHandlers)
-                h(t.identifier, scale(t.clientX, rect.left, canvas.width), scale(t.clientY, rect.top, canvas.height));
+                h(t.identifier, scale(t.clientX, rect.left, rect.width, canvas.width), scale(t.clientY, rect.top, rect.height, canvas.height));
         }
     }, { passive: false });
     canvas.addEventListener('touchmove', (e) => {
@@ -659,7 +702,7 @@ function createBrowserSurface() {
         const rect = canvas.getBoundingClientRect();
         for (const t of Array.from(e.changedTouches)) {
             for (const h of moveHandlers)
-                h(t.identifier, scale(t.clientX, rect.left, canvas.width), scale(t.clientY, rect.top, canvas.height));
+                h(t.identifier, scale(t.clientX, rect.left, rect.width, canvas.width), scale(t.clientY, rect.top, rect.height, canvas.height));
         }
     }, { passive: false });
     const touchEnd = (e) => {
@@ -673,7 +716,7 @@ function createBrowserSurface() {
     canvas.addEventListener('mousedown', (e) => {
         const rect = canvas.getBoundingClientRect();
         for (const h of downHandlers)
-            h(scale(e.clientX, rect.left, canvas.width), scale(e.clientY, rect.top, canvas.height));
+            h(scale(e.clientX, rect.left, rect.width, canvas.width), scale(e.clientY, rect.top, rect.height, canvas.height));
     });
     window.addEventListener('keydown', (e) => {
         if (!e.repeat)
@@ -872,11 +915,43 @@ function drawHud(ctx, app) {
         ctx.globalAlpha = 1;
     }
 }
+/** 左右手触屏布局：默认右撇子（左半屏摇杆 + 右下开火），左手对调。 */
+function getLayout(leftHanded) {
+    if (leftHanded) {
+        return {
+            fireHit: (x, y) => x < 100 && y > VIEW_H - 64,
+            joyStart: (x) => x > VIEW_W * 0.4,
+            fireX: 56,
+            tip: '触屏：右半屏滑动转向 · 左下开火',
+        };
+    }
+    return {
+        fireHit: (x, y) => x > VIEW_W - 100 && y > VIEW_H - 64,
+        joyStart: (x) => x < VIEW_W * 0.6,
+        fireX: VIEW_W - 56,
+        tip: '触屏：左半屏滑动转向 · 右下开火',
+    };
+}
+function hitRect(x, y, r) {
+    return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+/** 设置面板/按钮热区（main.ts 与 render.ts 共用同一份几何）。 */
+const PANEL_CX = VIEW_W / 2;
+const PANEL_CY = HUD_TOP + (MAP_ROWS * CELL) / 2;
+const TOGGLE_Y = PANEL_CY + 4;
+const DONE_Y = PANEL_CY + 48;
+const UI_HITS = {
+    settingBtn: { x: VIEW_W / 2 - 28, y: VIEW_H - 64 + 8, w: 56, h: 48 },
+    toggleRow: { x: PANEL_CX - 150, y: TOGGLE_Y - 20, w: 300, h: 40 },
+    doneBtn: { x: PANEL_CX - 40, y: DONE_Y - 18, w: 80, h: 36 },
+    againBtn: { x: PANEL_CX - 84, y: PANEL_CY + 46, w: 168, h: 38 },
+};
 function drawTouchControls(ctx, app) {
     const y = HUD_TOP + MAP_ROWS * CELL;
     ctx.fillStyle = '#0a1924';
     ctx.fillRect(0, y, VIEW_W, 64);
-    const fireX = VIEW_W - 56;
+    const L = getLayout(app.settings.leftHanded);
+    const fireX = L.fireX;
     const fireY = y + 32;
     ctx.fillStyle = app.control.fire ? '#ff7d8f' : '#ff5d73';
     ctx.shadowColor = '#ff5d73';
@@ -887,7 +962,61 @@ function drawTouchControls(ctx, app) {
     ctx.shadowBlur = 0;
     text(ctx, '开火', fireX, fireY, 13, '#fff', 'center', '700');
     text(ctx, 'WASD/方向键 移动 · 空格 开火 · R 重开', 16, y + 21, 12, '#8fb9c6');
-    text(ctx, '触屏：左半屏滑动转向 · 右下开火', 16, y + 44, 12, '#6f96a3');
+    text(ctx, L.tip, 16, y + 44, 12, '#6f96a3');
+}
+function drawSettings(ctx, app) {
+    const btn = UI_HITS.settingBtn;
+    ctx.fillStyle = app.settings.panelOpen ? 'rgba(72,229,194,0.28)' : 'rgba(72,229,194,0.12)';
+    roundedRect(ctx, btn.x, btn.y, btn.w, btn.h, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(72,229,194,0.6)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    text(ctx, '⚙', btn.x + btn.w / 2 - 16, btn.y + btn.h / 2, 20, '#b9f4e6', 'center');
+    text(ctx, '设置', btn.x + btn.w / 2 + 18, btn.y + btn.h / 2, 11, '#8fb9c6', 'center');
+    if (!app.settings.panelOpen)
+        return;
+    // 面板背景：盖住游戏区（底部控制条与顶部 HUD 仍可见）
+    ctx.fillStyle = 'rgba(3,10,17,0.85)';
+    ctx.fillRect(0, HUD_TOP, VIEW_W, MAP_ROWS * CELL);
+    ctx.fillStyle = 'rgba(9,28,39,0.96)';
+    roundedRect(ctx, PANEL_CX - 160, PANEL_CY - 90, 320, 180, 16);
+    ctx.fill();
+    ctx.strokeStyle = '#48e5c2';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    text(ctx, '设置', PANEL_CX, PANEL_CY - 56, 20, '#e8fff8', 'center', '700');
+    // 左手玩家开关行
+    const row = UI_HITS.toggleRow;
+    const on = app.settings.leftHanded;
+    ctx.fillStyle = on ? 'rgba(72,229,194,0.22)' : 'rgba(255,255,255,0.08)';
+    roundedRect(ctx, row.x, row.y, row.w, row.h, 10);
+    ctx.fill();
+    ctx.strokeStyle = on ? '#48e5c2' : 'rgba(143,185,198,0.55)';
+    ctx.lineWidth = on ? 2 : 1.5;
+    ctx.stroke();
+    text(ctx, '左手玩家', row.x + 24, TOGGLE_Y - 6, 15, on ? '#8affdc' : '#e8fff8', 'left', '700');
+    text(ctx, '摇杆 / 开火位置互换', row.x + 24, TOGGLE_Y + 12, 10, '#9ec3cf', 'left');
+    const swW = 48;
+    const swH = 26;
+    const swX = row.x + row.w - swW - 16;
+    ctx.fillStyle = on ? '#48e5c2' : 'rgba(255,255,255,0.30)';
+    roundedRect(ctx, swX, TOGGLE_Y - swH / 2, swW, swH, swH / 2);
+    ctx.fill();
+    ctx.strokeStyle = on ? '#b9f4e6' : 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(on ? swX + swW - 13 : swX + 13, TOGGLE_Y, 10, 0, Math.PI * 2);
+    ctx.fill();
+    text(ctx, on ? '开' : '关', swX - 14, TOGGLE_Y, 13, on ? '#8affdc' : '#9ec3cf', 'right', '700');
+    // 完成按钮
+    const done = UI_HITS.doneBtn;
+    ctx.fillStyle = '#48e5c2';
+    roundedRect(ctx, done.x, done.y, done.w, done.h, 10);
+    ctx.fill();
+    text(ctx, '完成', PANEL_CX, DONE_Y, 15, '#07131d', 'center', '700');
 }
 function drawOverlay(ctx, app) {
     const { game } = app;
@@ -943,6 +1072,7 @@ function render(ctx, app, options = {}) {
     drawHud(ctx, app);
     drawTouchControls(ctx, app);
     drawOverlay(ctx, app);
+    drawSettings(ctx, app);
     void hud;
 }
 /** 建局；供平台层和自测脚本共用。 */
@@ -964,6 +1094,34 @@ const DIRS = {
     arrowleft: { x: -1, y: 0 }, a: { x: -1, y: 0 },
     arrowright: { x: 1, y: 0 }, d: { x: 1, y: 0 },
 };
+/** 读取「左手玩家」设置：微信端 wx.setStorageSync / 浏览器端 localStorage。 */
+function loadLeftHanded() {
+    try {
+        const wx = globalThis.wx;
+        if (wx && typeof wx.getStorageSync === 'function') {
+            const v = wx.getStorageSync('maze_left_hand');
+            return v === 1 || v === '1' || v === true;
+        }
+        if (typeof localStorage !== 'undefined') {
+            return localStorage.getItem('maze_left_hand') === '1';
+        }
+    }
+    catch { /* 存储不可用时默认右撇子 */ }
+    return false;
+}
+function saveLeftHanded(v) {
+    try {
+        const wx = globalThis.wx;
+        if (wx && typeof wx.setStorageSync === 'function') {
+            wx.setStorageSync('maze_left_hand', v ? 1 : 0);
+            return;
+        }
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('maze_left_hand', v ? '1' : '0');
+        }
+    }
+    catch { /* 存储失败不影响本次会话 */ }
+}
 function boot() {
     const surface = createSurface();
     const canvas = surface.canvas;
@@ -981,8 +1139,9 @@ function boot() {
         speed: speedForLength(TUNING.initialLength), mapName: MAP_TEMPLATES[0].name,
         banner: '长吃短 · 短躲长 · 打尾减节 · 吃果变长', bannerTimer: 4,
     };
+    const settings = { leftHanded: loadLeftHanded(), panelOpen: false };
     const control = { fire: false, restart: false };
-    const app = { game: game, hud, control, surface, restart: () => { }, nextMap: () => { } };
+    const app = { game: game, hud, control, settings, surface, restart: () => { }, nextMap: () => { } };
     const restart = () => {
         const template = MAP_TEMPLATES[mapIndex];
         const fresh = createGame(template, Date.now(), {
@@ -1005,8 +1164,17 @@ function boot() {
     };
     app.restart = restart;
     app.nextMap = () => { mapIndex = (mapIndex + 1) % MAP_TEMPLATES.length; restart(); };
-    // 键盘
+    // 键盘（设置面板打开时屏蔽玩法键，Esc/Enter 关闭面板）
     surface.onKeyDown((key) => {
+        if (settings.panelOpen) {
+            if (key === 'escape' || key === 'enter' || key === ' ')
+                settings.panelOpen = false;
+            if (key === 'h') {
+                settings.leftHanded = !settings.leftHanded;
+                saveLeftHanded(settings.leftHanded);
+            }
+            return;
+        }
         if (key === 'r') {
             restart();
             return;
@@ -1028,38 +1196,55 @@ function boot() {
         if (key === ' ' || key === 'j')
             control.fire = false;
     });
-    surface.onPointerDown((x, y) => {
-        if (y > VIEW_H - 64 && x > VIEW_W - 100) {
+    /** 统一处理屏幕点击；返回 true 表示已被 UI 消费。 */
+    const handleTap = (x, y) => {
+        if (settings.panelOpen) {
+            if (hitRect(x, y, UI_HITS.toggleRow)) {
+                settings.leftHanded = !settings.leftHanded;
+                saveLeftHanded(settings.leftHanded);
+                return true;
+            }
+            if (hitRect(x, y, UI_HITS.doneBtn)) {
+                settings.panelOpen = false;
+                return true;
+            }
+            return true; // 面板打开期间点击面板外也不穿透到玩法
+        }
+        if (hitRect(x, y, UI_HITS.settingBtn)) {
+            settings.panelOpen = true;
+            return true;
+        }
+        if (app.game.phase !== 'playing' && hitRect(x, y, UI_HITS.againBtn)) {
+            restart();
+            return true;
+        }
+        const L = getLayout(settings.leftHanded);
+        if (L.fireHit(x, y)) {
             app.game.shoot();
             control.fire = true;
-            setTimeout(() => { control.fire = false; }, 100);
-            return;
+            return true;
         }
         if (app.game.phase !== 'playing') {
             restart();
-            return;
+            return true;
         }
-    });
-    // 触屏：左半屏滑动定四向；右下开火；结算页点击重开
+        return false;
+    };
+    surface.onPointerDown((x, y) => { handleTap(x, y); });
+    // 触屏：按当前左右手布局决定摇杆/开火热区；结算页点击重开
     let touchId = -1;
     let touchOrigin = { x: 0, y: 0 };
     surface.onTouchStart((id, x, y) => {
-        if (x > VIEW_W - 100 && y > VIEW_H - 64) {
-            app.game.shoot();
-            control.fire = true;
+        if (handleTap(x, y))
             return;
-        }
-        if (app.game.phase !== 'playing') {
-            restart();
-            return;
-        }
-        if (x < VIEW_W * 0.6 && touchId < 0) {
+        const L = getLayout(settings.leftHanded);
+        if (L.joyStart(x, y) && touchId < 0) {
             touchId = id;
             touchOrigin = { x, y };
         }
     });
     surface.onTouchMove((id, x, y) => {
-        if (id !== touchId)
+        if (settings.panelOpen || id !== touchId)
             return;
         const dx = x - touchOrigin.x;
         const dy = y - touchOrigin.y;
@@ -1077,14 +1262,22 @@ function boot() {
         if (control.fire)
             control.fire = false;
     });
-    surface.onVisibilityChange(() => { last = performance.now(); });
+    surface.onVisibilityChange(() => {
+        last = performance.now();
+        control.fire = false;
+        touchId = -1;
+    });
     // 主循环
     let last = performance.now();
     const loop = (now) => {
-        const dt = Math.min((now - last) / 1000, 0.05);
+        const dt = Math.max(0, Math.min((now - last) / 1000, 0.05));
         last = now;
-        app.game.update(dt);
-        hud.time = app.game.elapsed;
+        // 设置面板打开时暂停对局与倒计时，关掉接着打
+        if (!settings.panelOpen) {
+            app.game.update(dt);
+            hud.time = app.game.elapsed;
+            hud.bannerTimer = Math.max(0, hud.bannerTimer - dt);
+        }
         hud.score = app.game.score;
         hud.kills = app.game.kills;
         hud.length = app.game.player.cells.length;
@@ -1095,7 +1288,10 @@ function boot() {
     };
     surface.requestFrame(loop);
     // 暴露调试句柄，供浏览器自测脚本读取状态（不影响正式玩法）
-    globalThis.__mazeHunter = app;
+    // 加 typeof 守卫，避免旧 iOS JSCore 因缺乏 globalThis 而白屏
+    if (typeof globalThis !== 'undefined') {
+        globalThis.__mazeHunter = app;
+    }
     return app;
 }
 if (typeof document !== 'undefined')

@@ -1,4 +1,4 @@
-import { DIRECTIONS, TUNING, keyOf, speedForLength } from '../constants.js';
+import { DIRECTIONS, TUNING, keyOf, speedForLength } from '../constants';
 const BEHAVIOR_META = {
     chase: { label: '追猎者', color: '#ff5d73', accent: '#ffd0d8' },
     wander: { label: '游荡者', color: '#ffcf5a', accent: '#fff3c4' },

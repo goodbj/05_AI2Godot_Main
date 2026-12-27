@@ -1,6 +1,10 @@
 import { createSurface } from './platform';
 import { TUNING, type Dir, speedForLength } from './constants';
-import { MAP_TEMPLATES, VIEW_H, VIEW_W, createGame, render, type GameApp, type HudState } from './render';
+import {
+  MAP_TEMPLATES, VIEW_H, VIEW_W, createGame, render,
+  getLayout, hitRect, UI_HITS,
+  type GameApp, type HudState, type SettingsState,
+} from './render';
 import type { Creature } from './game/game';
 
 const DIRS: Record<string, Dir> = {
@@ -9,6 +13,34 @@ const DIRS: Record<string, Dir> = {
   arrowleft: { x: -1, y: 0 }, a: { x: -1, y: 0 },
   arrowright: { x: 1, y: 0 }, d: { x: 1, y: 0 },
 };
+
+/** 读取「左手玩家」设置：微信端 wx.setStorageSync / 浏览器端 localStorage。 */
+function loadLeftHanded(): boolean {
+  try {
+    const wx = (globalThis as unknown as { wx?: { getStorageSync?(k: string): unknown } }).wx;
+    if (wx && typeof wx.getStorageSync === 'function') {
+      const v = wx.getStorageSync('maze_left_hand');
+      return v === 1 || v === '1' || v === true;
+    }
+    if (typeof localStorage !== 'undefined') {
+      return localStorage.getItem('maze_left_hand') === '1';
+    }
+  } catch { /* 存储不可用时默认右撇子 */ }
+  return false;
+}
+
+function saveLeftHanded(v: boolean): void {
+  try {
+    const wx = (globalThis as unknown as { wx?: { setStorageSync?(k: string, v: unknown): void } }).wx;
+    if (wx && typeof wx.setStorageSync === 'function') {
+      wx.setStorageSync('maze_left_hand', v ? 1 : 0);
+      return;
+    }
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('maze_left_hand', v ? '1' : '0');
+    }
+  } catch { /* 存储失败不影响本次会话 */ }
+}
 
 export function boot(): GameApp | null {
   const surface = createSurface();
@@ -27,8 +59,9 @@ export function boot(): GameApp | null {
     speed: speedForLength(TUNING.initialLength), mapName: MAP_TEMPLATES[0].name,
     banner: '长吃短 · 短躲长 · 打尾减节 · 吃果变长', bannerTimer: 4,
   };
+  const settings: SettingsState = { leftHanded: loadLeftHanded(), panelOpen: false };
   const control = { fire: false, restart: false };
-  const app: GameApp = { game: game as never, hud, control, surface, restart: () => {}, nextMap: () => {} };
+  const app: GameApp = { game: game as never, hud, control, settings, surface, restart: () => {}, nextMap: () => {} };
 
   const restart = (): void => {
     const template = MAP_TEMPLATES[mapIndex];
@@ -52,8 +85,16 @@ export function boot(): GameApp | null {
   app.restart = restart;
   app.nextMap = () => { mapIndex = (mapIndex + 1) % MAP_TEMPLATES.length; restart(); };
 
-  // 键盘
+  // 键盘（设置面板打开时屏蔽玩法键，Esc/Enter 关闭面板）
   surface.onKeyDown((key) => {
+    if (settings.panelOpen) {
+      if (key === 'escape' || key === 'enter' || key === ' ') settings.panelOpen = false;
+      if (key === 'h') {
+        settings.leftHanded = !settings.leftHanded;
+        saveLeftHanded(settings.leftHanded);
+      }
+      return;
+    }
     if (key === 'r') { restart(); return; }
     if (key === 'n') { app.nextMap(); return; }
     if (key === ' ' || key === 'j') {
@@ -67,33 +108,45 @@ export function boot(): GameApp | null {
   surface.onKeyUp((key) => {
     if (key === ' ' || key === 'j') control.fire = false;
   });
-  surface.onPointerDown((x, y) => {
-    if (y > VIEW_H - 64 && x > VIEW_W - 100) {
+
+  /** 统一处理屏幕点击；返回 true 表示已被 UI 消费。 */
+  const handleTap = (x: number, y: number): boolean => {
+    if (settings.panelOpen) {
+      if (hitRect(x, y, UI_HITS.toggleRow)) {
+        settings.leftHanded = !settings.leftHanded;
+        saveLeftHanded(settings.leftHanded);
+        return true;
+      }
+      if (hitRect(x, y, UI_HITS.doneBtn)) { settings.panelOpen = false; return true; }
+      return true; // 面板打开期间点击面板外也不穿透到玩法
+    }
+    if (hitRect(x, y, UI_HITS.settingBtn)) { settings.panelOpen = true; return true; }
+    if (app.game.phase !== 'playing' && hitRect(x, y, UI_HITS.againBtn)) { restart(); return true; }
+    const L = getLayout(settings.leftHanded);
+    if (L.fireHit(x, y)) {
       app.game.shoot();
       control.fire = true;
-      setTimeout(() => { control.fire = false; }, 100);
-      return;
+      return true;
     }
-    if (app.game.phase !== 'playing') { restart(); return; }
-  });
+    if (app.game.phase !== 'playing') { restart(); return true; }
+    return false;
+  };
 
-  // 触屏：左半屏滑动定四向；右下开火；结算页点击重开
+  surface.onPointerDown((x, y) => { handleTap(x, y); });
+
+  // 触屏：按当前左右手布局决定摇杆/开火热区；结算页点击重开
   let touchId = -1;
   let touchOrigin = { x: 0, y: 0 };
   surface.onTouchStart((id, x, y) => {
-    if (x > VIEW_W - 100 && y > VIEW_H - 64) {
-      app.game.shoot();
-      control.fire = true;
-      return;
-    }
-    if (app.game.phase !== 'playing') { restart(); return; }
-    if (x < VIEW_W * 0.6 && touchId < 0) {
+    if (handleTap(x, y)) return;
+    const L = getLayout(settings.leftHanded);
+    if (L.joyStart(x, y) && touchId < 0) {
       touchId = id;
       touchOrigin = { x, y };
     }
   });
   surface.onTouchMove((id, x, y) => {
-    if (id !== touchId) return;
+    if (settings.panelOpen || id !== touchId) return;
     const dx = x - touchOrigin.x;
     const dy = y - touchOrigin.y;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 14) return;
@@ -105,15 +158,23 @@ export function boot(): GameApp | null {
     if (id === touchId) touchId = -1;
     if (control.fire) control.fire = false;
   });
-  surface.onVisibilityChange(() => { last = performance.now(); });
+  surface.onVisibilityChange(() => {
+    last = performance.now();
+    control.fire = false;
+    touchId = -1;
+  });
 
   // 主循环
   let last = performance.now();
   const loop = (now: number): void => {
-    const dt = Math.min((now - last) / 1000, 0.05);
+    const dt = Math.max(0, Math.min((now - last) / 1000, 0.05));
     last = now;
-    app.game.update(dt);
-    hud.time = app.game.elapsed;
+    // 设置面板打开时暂停对局与倒计时，关掉接着打
+    if (!settings.panelOpen) {
+      app.game.update(dt);
+      hud.time = app.game.elapsed;
+      hud.bannerTimer = Math.max(0, hud.bannerTimer - dt);
+    }
     hud.score = app.game.score;
     hud.kills = app.game.kills;
     hud.length = app.game.player.cells.length;
@@ -125,7 +186,10 @@ export function boot(): GameApp | null {
   surface.requestFrame(loop);
 
   // 暴露调试句柄，供浏览器自测脚本读取状态（不影响正式玩法）
-  (globalThis as unknown as { __mazeHunter: GameApp }).__mazeHunter = app;
+  // 加 typeof 守卫，避免旧 iOS JSCore 因缺乏 globalThis 而白屏
+  if (typeof globalThis !== 'undefined') {
+    (globalThis as unknown as { __mazeHunter: GameApp }).__mazeHunter = app;
+  }
   return app;
 }
 

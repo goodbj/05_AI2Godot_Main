@@ -1,5 +1,7 @@
 {
   "deviceOrientation": "portrait",
+  "desktopDeviceOrientation": "landscape",
+  "resizable": true,
   "networkTimeout": {
     "request": 5000,
     "downloadFile": 10000

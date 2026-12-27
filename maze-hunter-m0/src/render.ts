@@ -18,10 +18,16 @@ export interface TouchControl {
   restart: boolean;
 }
 
+export interface SettingsState {
+  leftHanded: boolean;
+  panelOpen: boolean;
+}
+
 export interface GameApp {
   game: Game;
   hud: HudState;
   control: TouchControl;
+  settings: SettingsState;
   surface: ReturnType<typeof import('./platform').createSurface>;
   restart(): void;
   nextMap(): void;
@@ -190,11 +196,64 @@ function drawHud(ctx: CanvasRenderingContext2D, app: GameApp): void {
   }
 }
 
+export interface TouchLayout {
+  /** 开火热区命中判定（左下/右下）。 */
+  fireHit(x: number, y: number): boolean;
+  /** 滑动转向区判定（左半屏/右半屏）。 */
+  joyStart(x: number, y: number): boolean;
+  /** 开火按钮圆心 x。 */
+  fireX: number;
+  /** 底部提示文案。 */
+  tip: string;
+}
+
+/** 左右手触屏布局：默认右撇子（左半屏摇杆 + 右下开火），左手对调。 */
+export function getLayout(leftHanded: boolean): TouchLayout {
+  if (leftHanded) {
+    return {
+      fireHit: (x, y) => x < 100 && y > VIEW_H - 64,
+      joyStart: (x) => x > VIEW_W * 0.4,
+      fireX: 56,
+      tip: '触屏：右半屏滑动转向 · 左下开火',
+    };
+  }
+  return {
+    fireHit: (x, y) => x > VIEW_W - 100 && y > VIEW_H - 64,
+    joyStart: (x) => x < VIEW_W * 0.6,
+    fireX: VIEW_W - 56,
+    tip: '触屏：左半屏滑动转向 · 右下开火',
+  };
+}
+
+export interface Rect { x: number; y: number; w: number; h: number }
+
+export function hitRect(x: number, y: number, r: Rect): boolean {
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+
+/** 设置面板/按钮热区（main.ts 与 render.ts 共用同一份几何）。 */
+const PANEL_CX = VIEW_W / 2;
+const PANEL_CY = HUD_TOP + (MAP_ROWS * CELL) / 2;
+const TOGGLE_Y = PANEL_CY + 4;
+const DONE_Y = PANEL_CY + 48;
+export const UI_HITS: {
+  settingBtn: Rect;
+  toggleRow: Rect;
+  doneBtn: Rect;
+  againBtn: Rect;
+} = {
+  settingBtn: { x: VIEW_W / 2 - 28, y: VIEW_H - 64 + 8, w: 56, h: 48 },
+  toggleRow: { x: PANEL_CX - 150, y: TOGGLE_Y - 20, w: 300, h: 40 },
+  doneBtn: { x: PANEL_CX - 40, y: DONE_Y - 18, w: 80, h: 36 },
+  againBtn: { x: PANEL_CX - 84, y: PANEL_CY + 46, w: 168, h: 38 },
+};
+
 function drawTouchControls(ctx: CanvasRenderingContext2D, app: GameApp): void {
   const y = HUD_TOP + MAP_ROWS * CELL;
   ctx.fillStyle = '#0a1924';
   ctx.fillRect(0, y, VIEW_W, 64);
-  const fireX = VIEW_W - 56;
+  const L = getLayout(app.settings.leftHanded);
+  const fireX = L.fireX;
   const fireY = y + 32;
   ctx.fillStyle = app.control.fire ? '#ff7d8f' : '#ff5d73';
   ctx.shadowColor = '#ff5d73';
@@ -205,7 +264,64 @@ function drawTouchControls(ctx: CanvasRenderingContext2D, app: GameApp): void {
   ctx.shadowBlur = 0;
   text(ctx, '开火', fireX, fireY, 13, '#fff', 'center', '700');
   text(ctx, 'WASD/方向键 移动 · 空格 开火 · R 重开', 16, y + 21, 12, '#8fb9c6');
-  text(ctx, '触屏：左半屏滑动转向 · 右下开火', 16, y + 44, 12, '#6f96a3');
+  text(ctx, L.tip, 16, y + 44, 12, '#6f96a3');
+}
+
+function drawSettings(ctx: CanvasRenderingContext2D, app: GameApp): void {
+  const btn = UI_HITS.settingBtn;
+  ctx.fillStyle = app.settings.panelOpen ? 'rgba(72,229,194,0.28)' : 'rgba(72,229,194,0.12)';
+  roundedRect(ctx, btn.x, btn.y, btn.w, btn.h, 10);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(72,229,194,0.6)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  text(ctx, '⚙', btn.x + btn.w / 2 - 16, btn.y + btn.h / 2, 20, '#b9f4e6', 'center');
+  text(ctx, '设置', btn.x + btn.w / 2 + 18, btn.y + btn.h / 2, 11, '#8fb9c6', 'center');
+
+  if (!app.settings.panelOpen) return;
+  // 面板背景：盖住游戏区（底部控制条与顶部 HUD 仍可见）
+  ctx.fillStyle = 'rgba(3,10,17,0.85)';
+  ctx.fillRect(0, HUD_TOP, VIEW_W, MAP_ROWS * CELL);
+  ctx.fillStyle = 'rgba(9,28,39,0.96)';
+  roundedRect(ctx, PANEL_CX - 160, PANEL_CY - 90, 320, 180, 16);
+  ctx.fill();
+  ctx.strokeStyle = '#48e5c2';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  text(ctx, '设置', PANEL_CX, PANEL_CY - 56, 20, '#e8fff8', 'center', '700');
+
+  // 左手玩家开关行
+  const row = UI_HITS.toggleRow;
+  const on = app.settings.leftHanded;
+  ctx.fillStyle = on ? 'rgba(72,229,194,0.22)' : 'rgba(255,255,255,0.08)';
+  roundedRect(ctx, row.x, row.y, row.w, row.h, 10);
+  ctx.fill();
+  ctx.strokeStyle = on ? '#48e5c2' : 'rgba(143,185,198,0.55)';
+  ctx.lineWidth = on ? 2 : 1.5;
+  ctx.stroke();
+  text(ctx, '左手玩家', row.x + 24, TOGGLE_Y - 6, 15, on ? '#8affdc' : '#e8fff8', 'left', '700');
+  text(ctx, '摇杆 / 开火位置互换', row.x + 24, TOGGLE_Y + 12, 10, '#9ec3cf', 'left');
+  const swW = 48;
+  const swH = 26;
+  const swX = row.x + row.w - swW - 16;
+  ctx.fillStyle = on ? '#48e5c2' : 'rgba(255,255,255,0.30)';
+  roundedRect(ctx, swX, TOGGLE_Y - swH / 2, swW, swH, swH / 2);
+  ctx.fill();
+  ctx.strokeStyle = on ? '#b9f4e6' : 'rgba(255,255,255,0.65)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(on ? swX + swW - 13 : swX + 13, TOGGLE_Y, 10, 0, Math.PI * 2);
+  ctx.fill();
+  text(ctx, on ? '开' : '关', swX - 14, TOGGLE_Y, 13, on ? '#8affdc' : '#9ec3cf', 'right', '700');
+
+  // 完成按钮
+  const done = UI_HITS.doneBtn;
+  ctx.fillStyle = '#48e5c2';
+  roundedRect(ctx, done.x, done.y, done.w, done.h, 10);
+  ctx.fill();
+  text(ctx, '完成', PANEL_CX, DONE_Y, 15, '#07131d', 'center', '700');
 }
 
 function drawOverlay(ctx: CanvasRenderingContext2D, app: GameApp): void {
@@ -259,6 +375,7 @@ export function render(ctx: CanvasRenderingContext2D, app: GameApp, options: Ren
   drawHud(ctx, app);
   drawTouchControls(ctx, app);
   drawOverlay(ctx, app);
+  drawSettings(ctx, app);
   void hud;
 }
 
