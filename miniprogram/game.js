@@ -442,47 +442,14 @@ function draw() {
 
   // 过关提示
   if (state === 'levelup') {
-    // 成就验证
-    const stateData = {
-      killedFirstHunter: killedFirstHunter,
-      score: score,
-      maxCombo: combo,
-      perfectDuel: perfectDuel,
-      revives: revives,
-      completedLevel4Evening: completedLevel4Evening,
-      completedAllLevels: completedAllLevels,
-    };
-    const { results, passed, total } = verifyAchievements(stateData);
-
-    // 显示成就解锁动画
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
     ctx.font = 'bold 34px sans-serif';
     ctx.fillText(`第 ${level + 1} 关通过！`, CX, CY - 20);
-
-    // 显示解锁的成就
-    results.forEach(ach => {
-      if (ach.achieved) {
-        ctx.fillStyle = COLORS[ach.color];
-        ctx.font = 'bold 20px sans-serif';
-        ctx.fillText(ach.name, CX + (Math.random() - 0.5) * 40, CY + (Math.random() - 0.5) * 40);
-      }
-    });
-
     ctx.font = '16px sans-serif';
     ctx.fillText('点击任意处继续', CX, CY + 24);
-
-    // 成就已解锁，更新持久化存储
-    const unlockedAchievements = results.filter(ach => ach.achieved).map(ach => ach.id);
-    try {
-      const currentUnlocked = wx.getStorageSync('achievementUnlocked') || [];
-      const newUnlocked = [...new Set([...currentUnlocked, ...unlockedAchievements])];
-      wx.setStorageSync('achievementUnlocked', newUnlocked);
-    } catch (e) {
-      // 存储失败不影响游戏，继续正常展示
-    }
   }
 
   // 闪光
