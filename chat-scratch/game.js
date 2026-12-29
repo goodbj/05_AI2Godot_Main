@@ -3111,7 +3111,7 @@ const I18N = {
         paused: '已暂停', pauseHint: '点按屏幕或顶栏 ▶ 继续',
         victory: '清场胜利', defeat: '猎手阵亡', victoryDesc: '10 个 NPC 全部消灭，星巢归于宁静',
         playAgain: '再来一局 (R)', tapRestart: '手机端点按任意处重开',
-        nextLevel: '下一关', allClear: '全部通关！', reviveAd: '看广告续命', adSoon: '广告暂未开放',
+        nextLevel: '下一关', allClear: '全部通关！', reviveAd: '看广告续命', adSoon: '广告暂未开放', reviveUnavailable: '本局不能复活',
         newRecord: '★ 新纪录 ★', level: '{0}-{1}',
         kill: '击败 {0}！', fruit: '吃到星果 +{0}', fruitMax: '尾巴已满，星果化作星尘 +{0}',
         killHead: '爆头击杀 {0}，+{1} 分！', killLife3: '★ 每 3 次爆头奖励 1 颗头命（只有头，跑得最快）！',
@@ -3137,7 +3137,7 @@ const I18N = {
         paused: 'Paused', pauseHint: 'Tap screen or top ▶ to resume',
         victory: 'Victory', defeat: 'Defeat', victoryDesc: 'All 10 foes cleared. The nest is quiet.',
         playAgain: 'Play Again (R)', tapRestart: 'Tap anywhere to restart',
-        nextLevel: 'Next Level', allClear: 'ALL CLEAR!', reviveAd: 'Watch Ad +1 Life', adSoon: 'Ads not available yet',
+        nextLevel: 'Next Level', allClear: 'ALL CLEAR!', reviveAd: 'Watch Ad +1 Life', adSoon: 'Ads not available yet', reviveUnavailable: 'No revive this round',
         newRecord: '★ NEW RECORD ★', level: '{0}-{1}',
         kill: 'Defeated {0}!', fruit: 'Ate fruit +{0}', fruitMax: 'Tail full — fruit became stardust +{0}',
         killHead: 'Headshot {0} +{1} pts!', killLife3: '★ 3 headshots: +1 Head Life (head only, fastest)!',
@@ -7522,8 +7522,11 @@ function boot() {
         get headLifeGranted() { return headLifeGranted; },
         get bankedHeadLives() { return bankedHeadLives; },
         get nextHeadLifeAt() { return nextHeadLifeAt; },
-        // 广告续命预留接口：平台层以后注入真实广告 SDK，回调 done(true) 续命 / done(false) 放弃
-        provideRevive: (done) => { setBanner(t('adSoon')); done(false); },
+        // 广告续命预留接口（方案A：看广告复活）。平台层以后注入真实广告 SDK：
+        // 广告填充/播完 → done(true) 续命；未填充/失败/用户取消 → done(false)，只给下方
+        // 「本局不能复活」明确提示，绝不回退到看广告以外的任何复活奖励。
+        // MAZE_REVIVE_BY_AD / AD_UNIT_ID 接口位保留，流量主开通后在此填入真实广告位。
+        provideRevive: (done) => { setBanner(t('reviveUnavailable')); done(false); },
     };
     /** 建局工厂：用当前局模板建局（模板由 restart/初始化时生成）。 */
     const makeGame = () => createGame(currentTemplate, Date.now(), {
